@@ -1,0 +1,39 @@
+[
+  {
+    "id": 501,
+    "name": "widget-forge",
+    "full_name": "acme-labs/widget-forge",
+    "html_url": "https://github.com/acme-labs/widget-forge",
+    "description": "A toolkit for building configurable widgets.",
+    "owner": {"login": "acme-labs", "avatar_url": "https://avatars.githubusercontent.com/u/1"},
+    "stargazers_count": 1240,
+    "forks_count": 88,
+    "open_issues_count": 12,
+    "language": "TypeScript",
+    "topics": ["widgets", "toolkit", "frontend"],
+    "fork": false,
+    "archived": false,
+    "pushed_at": "2026-06-01T10:00:00Z"
+  },
+  {
+    "id": 502,
+    "name": "legacy-parser",
+    "full_name": "acme-labs/legacy-parser",
+    "html_url": "https://github.com/acme-labs/legacy-parser",
+    "description": "Deprecated — superseded by widget-forge.",
+    "owner": {"login": "acme-labs", "avatar_url": "https://avatars.githubusercontent.com/u/1"},
+    "stargazers_count": 40,
+    "forks_count": 3,
+    "open_issues_count": 0,
+    "language": "Python",
+    "topics": [],
+    "fork": false,
+    "archived": true,
+    "pushed_at": "2022-01-01T10:00:00Z"
+  },
+  {
+    "id": 503,
+    "name": "broken-entry",
+    "owner": "this-should-be-a-dict-not-a-string"
+  }
+]

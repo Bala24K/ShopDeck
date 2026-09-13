@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+/*
+  ShopDeck v1.5 design tokens -- "paper craft on a sunlit desk."
+
+  v1 was a dark navy/violet dashboard. v1.5 moves to a warm, soft,
+  paper-and-pastel identity that leans into the literal deck-of-cards /
+  origami concept: warm off-white base (like a sheet of good paper),
+  lavender/lilac as the primary interactive color, pale pink and soft
+  blue as supporting accents, deep plum for text instead of black.
+  Large radii and soft, colored (never pure-black) shadows throughout --
+  nothing should look like it's floating on hard glass.
+*/
+
+@theme {
+  --font-display: "Space Grotesk", ui-sans-serif, sans-serif;
+  --font-body: "Inter", ui-sans-serif, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Base surfaces -- warm, not clinical white */
+  --color-canvas: #faf6f2;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-surface-sunken: #f3ecf7;
+  --color-hairline: #ecdff0;
+  --color-hairline-strong: #ddc9e6;
+
+  /* Text -- dark purple/plum instead of black */
+  --color-text-primary: #382b4a;
+  --color-text-muted: #8478a0;
+  --color-text-faint: #b3a6c4;
+
+  /* Primary -- lavender / lilac */
+  --color-primary: #a78bfa;
+  --color-primary-dim: #8b6fe8;
+  --color-primary-glow: #c9b6ff;
+  --color-primary-tint: #f1ebff;
+
+  /* Secondary -- pale pink */
+  --color-secondary: #f7c9dd;
+  --color-secondary-dim: #f0a8c7;
+  --color-secondary-tint: #fdf1f6;
+
+  /* Accent -- soft blue */
+  --color-blue: #a9d4ee;
+  --color-blue-dim: #7fb8dd;
+  --color-blue-tint: #eef7fc;
+
+  /* Signal colors -- kept soft/pastel to match the palette, never neon */
+  --color-signal-mint: #8fd9b6;
+  --color-signal-amber: #f5c877;
+  --color-signal-coral: #f2968f;
+
+  --shadow-color: 292 45% 60%;
+}
+
+body {
+  background-color: var(--color-canvas);
+  color: var(--color-text-primary);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background-color: var(--color-primary-glow);
+  color: var(--color-text-primary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--color-hairline-strong); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-primary-glow); }
+
+/* Soft, warm-tinted shadow utilities -- used instead of Tailwind's default
+   pure-black shadows everywhere in v1.5 */
+.shadow-soft {
+  box-shadow: 0 1px 2px hsl(var(--shadow-color) / 0.06), 0 8px 24px hsl(var(--shadow-color) / 0.10);
+}
+.shadow-soft-lg {
+  box-shadow: 0 4px 12px hsl(var(--shadow-color) / 0.10), 0 16px 40px hsl(var(--shadow-color) / 0.16);
+}
+.shadow-soft-xl {
+  box-shadow: 0 8px 24px hsl(var(--shadow-color) / 0.14), 0 24px 64px hsl(var(--shadow-color) / 0.20);
+}
+
+@keyframes sparkle-pop {
+  0% { transform: scale(0) rotate(0deg); opacity: 0; }
+  50% { transform: scale(1.15) rotate(90deg); opacity: 1; }
+  100% { transform: scale(0.9) rotate(180deg); opacity: 0; }
+}
+.animate-sparkle {
+  animation: sparkle-pop 900ms ease-out forwards;
+}

@@ -1,0 +1,74 @@
+{
+  "products": [
+    {
+      "id": 1001,
+      "title": "Eclipse Oversized Tee",
+      "handle": "eclipse-oversized-tee",
+      "body_html": "<p>A heavyweight cotton tee with a <strong>graphic print</strong>.</p>",
+      "vendor": "Nightfall Apparel",
+      "product_type": "T-Shirts",
+      "tags": [
+        "oversized",
+        "graphic",
+        "black",
+        "streetwear"
+      ],
+      "images": [
+        {
+          "src": "https://example-store.myshopify.com/images/eclipse-tee-1.jpg"
+        },
+        {
+          "src": "https://example-store.myshopify.com/images/eclipse-tee-2.jpg"
+        }
+      ],
+      "variants": [
+        {
+          "id": 5001,
+          "title": "Small / Black",
+          "option1": "Small",
+          "option2": "Black",
+          "price": "1499.00",
+          "available": true
+        },
+        {
+          "id": 5002,
+          "title": "Medium / Black",
+          "option1": "Medium",
+          "option2": "Black",
+          "price": "1499.00",
+          "available": true
+        },
+        {
+          "id": 5003,
+          "title": "Large / Black",
+          "option1": "Large",
+          "option2": "Black",
+          "price": "1599.00",
+          "available": false
+        }
+      ]
+    },
+    {
+      "id": 1002,
+      "title": "Wanderer Denim Jacket",
+      "handle": "wanderer-denim-jacket",
+      "body_html": "<p>Classic fit denim jacket, stonewashed.</p>",
+      "vendor": "Nightfall Apparel",
+      "product_type": "Outerwear",
+      "tags": "denim, jacket, blue",
+      "images": [
+        {
+          "src": "https://example-store.myshopify.com/images/denim-jacket-1.jpg"
+        }
+      ],
+      "variants": [
+        {"id": 5004, "title": "Default Title", "option1": "Default Title", "price": "3999.00", "available": false}
+      ]
+    },
+    {
+      "id": 1003,
+      "title": "Malformed Product",
+      "variants": "this-should-be-a-list-not-a-string"
+    }
+  ]
+}
