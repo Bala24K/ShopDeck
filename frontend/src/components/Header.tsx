@@ -1,4 +1,4 @@
-import { Heart, Settings } from "lucide-react";
+import { Heart, Settings, Sparkles } from "lucide-react";
 import { Pinwheel } from "./mascot/Pinwheel";
 
 interface HeaderProps {
@@ -6,9 +6,10 @@ interface HeaderProps {
   maxStores: number;
   savedCount: number;
   onOpenSaved: () => void;
+  onOpenRAG?: () => void;
 }
 
-export function Header({ storeCount, maxStores, savedCount, onOpenSaved }: HeaderProps) {
+export function Header({ storeCount, maxStores, savedCount, onOpenSaved, onOpenRAG }: HeaderProps) {
   return (
     <header className="flex items-center justify-between py-6">
       <div className="flex items-center gap-2.5">
@@ -24,6 +25,16 @@ export function Header({ storeCount, maxStores, savedCount, onOpenSaved }: Heade
       </div>
 
       <div className="flex items-center gap-1.5">
+        {onOpenRAG && (
+          <button
+            onClick={onOpenRAG}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium bg-[var(--color-primary)] text-white hover:opacity-90 transition-all cursor-pointer shadow-xs"
+          >
+            <Sparkles size={15} />
+            <span>Ask AI / RAG</span>
+          </button>
+        )}
+
         <button
           onClick={onOpenSaved}
           className="relative flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-secondary-tint)] transition-colors cursor-pointer"

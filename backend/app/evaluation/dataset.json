@@ -1,0 +1,52 @@
+{
+  "corpus": [
+    {
+      "filename": "pgvector_architecture.md",
+      "title": "PostgreSQL Vector Search Architecture",
+      "doc_type": "markdown",
+      "content": "# PostgreSQL Vector Search Architecture\n\nThe pgvector extension introduces exact and approximate nearest neighbor search to PostgreSQL.\nIt supports HNSW (Hierarchical Navigable Small World) and IVFFlat indexes.\nDistance metrics include Euclidean L2 distance (<->), negative inner product (<#>), and cosine distance (<=>).\nCombining full-text search with pgvector provides hybrid retrieval resilience."
+    },
+    {
+      "filename": "rate_limiting_spec.txt",
+      "title": "API Gateway Rate Limiting Specification",
+      "doc_type": "txt",
+      "content": "API Gateway Rate Limiting Specification\n\nThe API gateway implements a distributed token bucket algorithm using Redis.\nEach user bucket has a configured capacity of 100 tokens with a refill rate of 10 tokens per second.\nWhen tokens are exhausted, the gateway returns HTTP 429 Too Many Requests with a Retry-After header.\nExempt endpoints include health checks and internal metrics probes."
+    },
+    {
+      "filename": "rbac_security_policy.md",
+      "title": "Enterprise RBAC Security Policy",
+      "doc_type": "markdown",
+      "content": "# Enterprise RBAC Security Policy\n\nAll access to sensitive enterprise assets requires role-based access control.\nAccess to quarterly financial projections and acquisition data is strictly restricted to admin and finance_lead roles.\nDocument retrieval filters must apply access checks directly in SQL queries before passing context chunks to the GenAI model.\nAudit logs must record user ID, action, and timestamp while redacting credentials and proprietary document content."
+    }
+  ],
+  "queries": [
+    {
+      "id": "eval-1",
+      "question": "What indexing methods and distance metrics does pgvector support for vector search?",
+      "expected_doc_title": "PostgreSQL Vector Search Architecture",
+      "key_grounding_terms": ["hnsw", "ivfflat", "cosine", "l2"],
+      "should_find": true
+    },
+    {
+      "id": "eval-2",
+      "question": "How does the API gateway handle rate limiting and what HTTP code is returned when exhausted?",
+      "expected_doc_title": "API Gateway Rate Limiting Specification",
+      "key_grounding_terms": ["token bucket", "429", "capacity", "refill"],
+      "should_find": true
+    },
+    {
+      "id": "eval-3",
+      "question": "Which roles are allowed to access confidential quarterly financial projections?",
+      "expected_doc_title": "Enterprise RBAC Security Policy",
+      "key_grounding_terms": ["admin", "finance_lead"],
+      "should_find": true
+    },
+    {
+      "id": "eval-4",
+      "question": "What is the orbital velocity of the spacecraft orbiting Neptune?",
+      "expected_doc_title": null,
+      "key_grounding_terms": ["could not find", "based on the provided"],
+      "should_find": false
+    }
+  ]
+}

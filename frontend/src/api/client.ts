@@ -60,4 +60,18 @@ export const api = {
   listAlerts: () => request<Alert[]>("/alerts"),
   createAlert: (productId: string, email: string) => request<Alert>("/alerts", { method: "POST", body: JSON.stringify({ product_id: productId, email }) }),
   deleteAlert: (id: string) => request<void>(`/alerts/${id}`, { method: "DELETE" }),
+
+  // Enterprise GenAI & Document RAG
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  askRAG: (question: string, topK = 5) => request<any>("/ask", {
+    method: "POST",
+    body: JSON.stringify({ question, top_k: topK }),
+  }),
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ingestText: (title: string, content: string, filename = "document.txt", sync = true) => request<any>("/documents/ingest-text", {
+    method: "POST",
+    body: JSON.stringify({ title, content, filename, sync }),
+  }),
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  searchDocuments: (query: string) => request<any>(`/search/documents?query=${encodeURIComponent(query)}`),
 };

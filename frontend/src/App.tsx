@@ -9,6 +9,7 @@ import { SearchBar } from "./components/SearchBar";
 import { ResultsGrid } from "./components/ResultsGrid";
 import { ProductDetailDrawer } from "./components/ProductDetailDrawer";
 import { SavedDrawer } from "./components/SavedDrawer";
+import { RAGDrawer } from "./components/RAGDrawer";
 import { ToastProvider, useToast } from "./context/ToastContext";
 import { api, ApiRequestError } from "./api/client";
 import type { Store, Product, SearchResultItem, SavedProductEntry } from "./types";
@@ -34,6 +35,7 @@ function AppInner() {
   const [activeProduct, setActiveProduct] = useState<Product | null>(null);
   const [saved, setSaved] = useState<SavedProductEntry[]>([]);
   const [showSaved, setShowSaved] = useState(false);
+  const [showRAG, setShowRAG] = useState(false);
 
   const loadStores = useCallback(async () => {
     try {
@@ -187,6 +189,7 @@ function AppInner() {
         maxStores={MAX_STORES}
         savedCount={saved.length}
         onOpenSaved={() => setShowSaved(true)}
+        onOpenRAG={() => setShowRAG(true)}
       />
 
       <section>
@@ -255,6 +258,11 @@ function AppInner() {
           />
         )}
       </AnimatePresence>
+
+      <RAGDrawer
+        isOpen={showRAG}
+        onClose={() => setShowRAG(false)}
+      />
     </div>
   );
 }

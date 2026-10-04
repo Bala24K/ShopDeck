@@ -29,9 +29,30 @@ class Settings(BaseSettings):
     email_provider_api_key: str = ""
     email_from_address: str = "alerts@shopdeck.local"
 
-    # Search
+    # Search & Embeddings
     keyword_weight: float = 0.7
     semantic_weight: float = 0.3
+    embedding_provider: str = "hash"  # "hash", "sentence_transformers", "openai"
+    embedding_dimension: int = 256
+    hybrid_rrf_k: int = 60
+
+    # Ingestion & Chunking
+    chunk_size: int = 500
+    chunk_overlap: int = 80
+
+    # LLM & RAG
+    llm_provider: str = "mock"  # "mock", "openai", "gemini"
+    llm_model: str = "gpt-4o-mini"
+    llm_timeout_seconds: float = 15.0
+    llm_max_retries: int = 3
+    openai_api_key: str = ""
+    gemini_api_key: str = ""
+
+    # Security & Auth
+    jwt_secret_key: str = "shopdeck-enterprise-rnd-secret-key-2026"
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 1440
+    auth_required: bool = False
 
     # CORS
     frontend_origin: str = "http://localhost:5173"
