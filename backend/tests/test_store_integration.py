@@ -24,6 +24,8 @@ from app.models.store import Store
 from app.models.product import Product
 from app.services import store_service
 
+pytestmark = pytest.mark.db  # isolated test DB only; see tests/conftest.py
+
 MOCK_PORT = 8899
 MOCK_URL = f"http://127.0.0.1:{MOCK_PORT}"
 

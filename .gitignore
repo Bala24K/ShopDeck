@@ -1,21 +1,33 @@
 # Python
 backend/venv/
-backend/__pycache__/
-backend/**/__pycache__/
-backend/.pytest_cache/
-backend/*.pyc
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
 
-# Node
+# Node / frontend build and test output
 frontend/node_modules/
 frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+frontend/coverage/
+*.tsbuildinfo
 
-# Env
+# Env / secrets (never commit real credentials)
 .env
+.env.*
+!.env.example
 backend/.env
 frontend/.env.local
 
-# OS
+# OS / editors
 .DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
 
 # Logs
 *.log

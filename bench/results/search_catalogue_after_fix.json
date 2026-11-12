@@ -1,0 +1,81 @@
+{
+  "benchmark": "catalogue_keyset_after_partial_index_fix",
+  "environment": {
+    "timestamp_utc": "2026-11-11T20:37:57Z",
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.2",
+    "cpu": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "logical_cpus": 16,
+    "physical_cpus": 10,
+    "ram_gb": 15.7,
+    "postgres": "16.15 (Debian 16.15-1.pgdg12+2)",
+    "pgvector": "0.8.7",
+    "postgres_settings": {
+      "shared_buffers": "128MB",
+      "work_mem": "4MB",
+      "effective_cache_size": "4GB",
+      "max_parallel_workers_per_gather": "2"
+    },
+    "database_host": "docker-compose.test.yml container (pgvector/pgvector:pg16, tmpfs data dir)"
+  },
+  "config": {
+    "active_products": 100000,
+    "page_size": 200
+  },
+  "http_in_process": {
+    "name_asc_first_page": {
+      "p50_ms": 18.6,
+      "p95_ms": 47.22
+    },
+    "name_asc_page_50": {
+      "p50_ms": 17.51,
+      "p95_ms": 18.92
+    },
+    "price_desc_first_page": {
+      "p50_ms": 17.59,
+      "p95_ms": 22.11
+    },
+    "updated_desc_first_page": {
+      "p50_ms": 18.45,
+      "p95_ms": 56.66
+    }
+  },
+  "plans": {
+    "catalogue_name_asc_first_page": {
+      "indexes_used": [
+        "ix_products_active_name_id",
+        "ix_stores_user_id"
+      ],
+      "seq_scans": [],
+      "execution_ms": 0.671,
+      "plan": "Limit  (cost=0.56..18034.33 rows=201 width=701) (actual time=0.034..0.623 rows=201 loops=1)\n  Buffers: shared hit=208\n  ->  Nested Loop  (cost=0.56..149564.26 rows=1667 width=701) (actual time=0.033..0.612 rows=201 loops=1)\n        Join Filter: (stores.id = products.store_id)\n        Buffers: shared hit=208\n        ->  Index Scan using ix_products_active_name_id on products  (cost=0.42..148056.10 rows=100000 width=185) (actual time=0.011..0.516 rows=201 loops=1)\n              Buffers: shared hit=206\n        ->  Materialize  (cost=0.14..8.16 rows=1 width=532) (actual time=0.000..0.000 rows=1 loops=201)\n              Buffers: shared hit=2\n              ->  Index Scan using ix_stores_user_id on stores  (cost=0.14..8.16 rows=1 width=532) (actual time=0.016..0.016 rows=1 loops=1)\n                    Index Cond: (user_id = 'f08feaa9-0890-455b-bbcd-5521c4a04c7a'::uuid)\n                    Buffers: shared hit=2\nPlanning:\n  Buffers: shared hit=124 read=1\nPlanning Time: 0.400 ms\nExecution Time: 0.671 ms"
+    },
+    "catalogue_name_asc_deep_page": {
+      "indexes_used": [
+        "ix_products_active_name_id",
+        "ix_stores_user_id"
+      ],
+      "seq_scans": [],
+      "execution_ms": 1.204,
+      "plan": "Limit  (cost=0.56..29253.59 rows=201 width=701) (actual time=0.040..1.138 rows=201 loops=1)\n  Buffers: shared hit=31 read=178\n  ->  Nested Loop  (cost=0.56..121233.28 rows=833 width=701) (actual time=0.039..1.124 rows=201 loops=1)\n        Join Filter: (stores.id = products.store_id)\n        Buffers: shared hit=31 read=178\n        ->  Index Scan using ix_products_active_name_id on products  (cost=0.42..120475.12 rows=50000 width=185) (actual time=0.025..1.059 rows=201 loops=1)\n              Index Cond: (ROW((name)::text, id) > ROW('Organic White Tee 87729'::text, '47a43a2e-147c-4a11-a8c5-b0b122f704e4'::uuid))\n              Buffers: shared hit=29 read=178\n        ->  Materialize  (cost=0.14..8.16 rows=1 width=532) (actual time=0.000..0.000 rows=1 loops=201)\n              Buffers: shared hit=2\n              ->  Index Scan using ix_stores_user_id on stores  (cost=0.14..8.16 rows=1 width=532) (actual time=0.010..0.010 rows=1 loops=1)\n                    Index Cond: (user_id = 'f08feaa9-0890-455b-bbcd-5521c4a04c7a'::uuid)\n                    Buffers: shared hit=2\nPlanning Time: 0.273 ms\nExecution Time: 1.204 ms"
+    },
+    "catalogue_price_desc_first_page": {
+      "indexes_used": [
+        "ix_products_active_price_desc_id",
+        "ix_stores_user_id"
+      ],
+      "seq_scans": [],
+      "execution_ms": 1.006,
+      "plan": "Limit  (cost=0.56..18379.06 rows=201 width=701) (actual time=0.034..0.986 rows=201 loops=1)\n  Buffers: shared hit=36 read=171\n  ->  Nested Loop  (cost=0.56..147942.95 rows=1618 width=701) (actual time=0.033..0.973 rows=201 loops=1)\n        Join Filter: (stores.id = products.store_id)\n        Buffers: shared hit=36 read=171\n        ->  Index Scan using ix_products_active_price_desc_id on products  (cost=0.42..146478.74 rows=97070 width=185) (actual time=0.024..0.915 rows=201 loops=1)\n              Index Cond: (price IS NOT NULL)\n              Buffers: shared hit=34 read=171\n        ->  Materialize  (cost=0.14..8.16 rows=1 width=532) (actual time=0.000..0.000 rows=1 loops=201)\n              Buffers: shared hit=2\n              ->  Index Scan using ix_stores_user_id on stores  (cost=0.14..8.16 rows=1 width=532) (actual time=0.006..0.006 rows=1 loops=1)\n                    Index Cond: (user_id = 'f08feaa9-0890-455b-bbcd-5521c4a04c7a'::uuid)\n                    Buffers: shared hit=2\nPlanning:\n  Buffers: shared hit=4\nPlanning Time: 0.140 ms\nExecution Time: 1.006 ms"
+    },
+    "catalogue_updated_desc_first_page": {
+      "indexes_used": [
+        "ix_products_active_updated_id",
+        "ix_stores_user_id"
+      ],
+      "seq_scans": [],
+      "execution_ms": 1.458,
+      "plan": "Limit  (cost=0.56..10604.80 rows=201 width=701) (actual time=0.038..1.433 rows=201 loops=1)\n  Buffers: shared hit=26 read=182\n  ->  Nested Loop  (cost=0.56..87947.20 rows=1667 width=701) (actual time=0.037..1.417 rows=201 loops=1)\n        Join Filter: (stores.id = products.store_id)\n        Buffers: shared hit=26 read=182\n        ->  Index Scan Backward using ix_products_active_updated_id on products  (cost=0.42..86439.04 rows=100000 width=185) (actual time=0.028..1.344 rows=201 loops=1)\n              Buffers: shared hit=24 read=182\n        ->  Materialize  (cost=0.14..8.16 rows=1 width=532) (actual time=0.000..0.000 rows=1 loops=201)\n              Buffers: shared hit=2\n              ->  Index Scan using ix_stores_user_id on stores  (cost=0.14..8.16 rows=1 width=532) (actual time=0.005..0.005 rows=1 loops=1)\n                    Index Cond: (user_id = 'f08feaa9-0890-455b-bbcd-5521c4a04c7a'::uuid)\n                    Buffers: shared hit=2\nPlanning:\n  Buffers: shared hit=4\nPlanning Time: 0.341 ms\nExecution Time: 1.458 ms"
+    }
+  }
+}

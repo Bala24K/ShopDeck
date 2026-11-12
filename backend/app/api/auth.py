@@ -17,6 +17,7 @@ from app.security.auth import (
     hash_password,
     verify_password,
 )
+from app.security.startup import self_registration_roles
 from app.services.audit_service import log_audit_event
 
 settings = get_settings()
@@ -44,7 +45,14 @@ class TokenResponse(BaseModel):
 
 @router.post("/register", response_model=TokenResponse)
 def register_user(payload: RegisterRequest, db: Session = Depends(get_db)):
-    """Registers a new user and returns JWT token."""
+    """Registers a new user and returns JWT token. Privileged roles (admin)
+    cannot be self-assigned; see app/security/startup.self_registration_roles."""
+    allowed = self_registration_roles(settings)
+    if payload.role not in allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Role {payload.role!r} cannot be self-assigned (allowed: {', '.join(sorted(allowed))})",
+        )
     existing = db.query(User).filter(User.email == payload.email).first()
     if existing:
         raise HTTPException(

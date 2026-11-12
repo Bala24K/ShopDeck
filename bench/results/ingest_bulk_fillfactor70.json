@@ -1,0 +1,157 @@
+{
+  "benchmark": "ingest_write_path",
+  "environment": {
+    "timestamp_utc": "2026-11-11T20:22:57Z",
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.2",
+    "cpu": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "logical_cpus": 16,
+    "physical_cpus": 10,
+    "ram_gb": 15.7,
+    "postgres": "16.15 (Debian 16.15-1.pgdg12+2)",
+    "pgvector": "0.8.7",
+    "postgres_settings": {
+      "shared_buffers": "128MB",
+      "work_mem": "4MB",
+      "effective_cache_size": "4GB",
+      "max_parallel_workers_per_gather": "2"
+    },
+    "database_host": "docker-compose.test.yml container (pgvector/pgvector:pg16, tmpfs data dir)"
+  },
+  "config": {
+    "sizes": [
+      1000,
+      10000,
+      100000
+    ],
+    "orm_max": 0,
+    "repeats": 1,
+    "ingest_batch_size": 500,
+    "embedding": "hashing vectorizer, 256-d (in-process)"
+  },
+  "results": [
+    {
+      "n": 1000,
+      "path": "bulk",
+      "scenario": "initial",
+      "repeat": 0,
+      "seconds": 1.818,
+      "products_per_second": 550.0,
+      "sql_statements": 30,
+      "peak_rss_growth_mb": 21.7,
+      "products_changed": 1000,
+      "products_unchanged": 0
+    },
+    {
+      "n": 1000,
+      "path": "bulk",
+      "scenario": "unchanged",
+      "repeat": 0,
+      "seconds": 0.278,
+      "products_per_second": 3592.6,
+      "sql_statements": 21,
+      "peak_rss_growth_mb": 0.0,
+      "products_changed": 0,
+      "products_unchanged": 1000
+    },
+    {
+      "n": 1000,
+      "path": "bulk",
+      "scenario": "changed",
+      "repeat": 0,
+      "seconds": 0.314,
+      "products_per_second": 3181.6,
+      "sql_statements": 27,
+      "peak_rss_growth_mb": 0.4,
+      "products_changed": 107,
+      "products_unchanged": 893
+    },
+    {
+      "n": 1000,
+      "path": "orm",
+      "skipped": "ORM path not run above 0 products (see README)"
+    },
+    {
+      "n": 10000,
+      "path": "bulk",
+      "scenario": "initial",
+      "repeat": 0,
+      "seconds": 19.887,
+      "products_per_second": 502.9,
+      "sql_statements": 120,
+      "peak_rss_growth_mb": 33.3,
+      "products_changed": 10000,
+      "products_unchanged": 0
+    },
+    {
+      "n": 10000,
+      "path": "bulk",
+      "scenario": "unchanged",
+      "repeat": 0,
+      "seconds": 3.553,
+      "products_per_second": 2814.4,
+      "sql_statements": 22,
+      "peak_rss_growth_mb": 9.6,
+      "products_changed": 0,
+      "products_unchanged": 10000
+    },
+    {
+      "n": 10000,
+      "path": "bulk",
+      "scenario": "changed",
+      "repeat": 0,
+      "seconds": 3.911,
+      "products_per_second": 2557.0,
+      "sql_statements": 33,
+      "peak_rss_growth_mb": 15.9,
+      "products_changed": 974,
+      "products_unchanged": 9026
+    },
+    {
+      "n": 10000,
+      "path": "orm",
+      "skipped": "ORM path not run above 0 products (see README)"
+    },
+    {
+      "n": 100000,
+      "path": "bulk",
+      "scenario": "initial",
+      "repeat": 0,
+      "seconds": 253.264,
+      "products_per_second": 394.8,
+      "sql_statements": 1020,
+      "peak_rss_growth_mb": 146.8,
+      "products_changed": 100000,
+      "products_unchanged": 0
+    },
+    {
+      "n": 100000,
+      "path": "bulk",
+      "scenario": "unchanged",
+      "repeat": 0,
+      "seconds": 65.6,
+      "products_per_second": 1524.4,
+      "sql_statements": 40,
+      "peak_rss_growth_mb": 192.6,
+      "products_changed": 0,
+      "products_unchanged": 100000
+    },
+    {
+      "n": 100000,
+      "path": "bulk",
+      "scenario": "changed",
+      "repeat": 0,
+      "seconds": 62.233,
+      "products_per_second": 1606.9,
+      "sql_statements": 144,
+      "peak_rss_growth_mb": 161.2,
+      "products_changed": 10009,
+      "products_unchanged": 89991
+    },
+    {
+      "n": 100000,
+      "path": "orm",
+      "skipped": "ORM path not run above 0 products (see README)"
+    }
+  ]
+}

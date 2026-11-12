@@ -1,0 +1,57 @@
+{
+  "benchmark": "frontend_catalogue_render",
+  "environment": {
+    "browser": "Chromium (Playwright)",
+    "viewport": "1280x900",
+    "vite": "dev server (unminified)",
+    "timestamp_utc": "2026-11-11T20:01:20.581Z"
+  },
+  "method": "API mocked in-browser; 240 rAF frames scrolling 400px/frame; DOM row count sampled each frame",
+  "results": [
+    {
+      "total_rows": 1000,
+      "first_row_ms": 3350,
+      "dom_rows_initial": 27,
+      "frames": 239,
+      "frame_p50_ms": 16.7,
+      "frame_p95_ms": 33.3,
+      "frame_max_ms": 50,
+      "long_frames_over_50ms": 0,
+      "max_dom_rows_during_scroll": 39,
+      "scroll_top_px": 39415,
+      "js_heap_used_mb": 29.8,
+      "rows_loaded_label": "1,000 of 1,000 products",
+      "products_requests": 5
+    },
+    {
+      "total_rows": 10000,
+      "first_row_ms": 365,
+      "dom_rows_initial": 27,
+      "frames": 239,
+      "frame_p50_ms": 16.7,
+      "frame_p95_ms": 33.3,
+      "frame_max_ms": 50,
+      "long_frames_over_50ms": 0,
+      "max_dom_rows_during_scroll": 39,
+      "scroll_top_px": 92655,
+      "js_heap_used_mb": 26.3,
+      "rows_loaded_label": "2,400 of 10,000 products",
+      "products_requests": 12
+    },
+    {
+      "total_rows": 100000,
+      "first_row_ms": 344,
+      "dom_rows_initial": 27,
+      "frames": 239,
+      "frame_p50_ms": 16.7,
+      "frame_p95_ms": 33.3,
+      "frame_max_ms": 33.4,
+      "long_frames_over_50ms": 0,
+      "max_dom_rows_during_scroll": 39,
+      "scroll_top_px": 92255,
+      "js_heap_used_mb": 37.8,
+      "rows_loaded_label": "2,400 of 100,000 products",
+      "products_requests": 12
+    }
+  ]
+}

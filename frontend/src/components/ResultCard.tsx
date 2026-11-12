@@ -39,7 +39,16 @@ export function ResultCard({ item, onOpen, onToggleSave, index = 0, showSparkle 
       exit={{ opacity: 0, y: -6, scale: 0.97 }}
       transition={{ duration: 0.32, delay: Math.min(index, 12) * 0.035, ease: [0.22, 1, 0.36, 1] }}
       onClick={() => onOpen(product)}
-      className="group relative cursor-pointer bg-[var(--color-surface)] border border-[var(--color-hairline)] hover:border-[var(--color-primary)]/40 rounded-[26px] overflow-hidden shadow-soft hover:shadow-soft-lg transition-[box-shadow,border-color]"
+      role="button"
+      tabIndex={0}
+      aria-label={`${product.name} from ${store_name}`}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen(product);
+        }
+      }}
+      className="group relative cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] bg-[var(--color-surface)] border border-[var(--color-hairline)] hover:border-[var(--color-primary)]/40 rounded-[26px] overflow-hidden shadow-soft hover:shadow-soft-lg transition-[box-shadow,border-color]"
     >
       {showSparkle && (
         <div className="absolute -top-2 -right-2 z-10 w-7 h-7">
@@ -68,6 +77,9 @@ export function ResultCard({ item, onOpen, onToggleSave, index = 0, showSparkle 
         )}
         <button
           onClick={handleHeartClick}
+          onKeyDown={(e) => e.stopPropagation()}
+          aria-label={product.is_saved ? `Remove ${product.name} from saved` : `Save ${product.name}`}
+          aria-pressed={product.is_saved}
           className="absolute top-2 right-2 w-8 h-8 rounded-full bg-white/90 backdrop-blur shadow-soft flex items-center justify-center hover:bg-white transition-colors cursor-pointer"
         >
           <motion.span

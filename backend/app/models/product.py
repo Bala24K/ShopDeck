@@ -8,6 +8,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
+from pgvector.sqlalchemy import Vector
 
 from app.database.session import Base
 
@@ -73,11 +74,22 @@ class Product(Base):
     raw_attributes = Column(JSONB, nullable=True)
 
     # Semantic search vector, computed on ingest (see app/search/semantic.py).
-    # Stored as a plain float array for V1 rather than a vector DB extension —
-    # fine at deck-scale (a handful of stores, low thousands of products).
-    embedding = Column(ARRAY(Float), nullable=True)
+    # pgvector column with an HNSW cosine index (migration e7a9c1d3f5b6).
+    # Also present in the table but not mapped: search_tsv (generated tsvector).
+    embedding = Column(Vector(256), nullable=True)
 
-    is_active = Column(Boolean, nullable=False, default=True)  # false = no longer seen on last refresh
+    is_active = Column(Boolean, nullable=False, default=True)  # false = absent from the last *complete* refresh
+
+    # StoreRefresh.id of the last refresh run that saw this product. A
+    # complete run deactivates `last_seen_run_id IS DISTINCT FROM <run>`
+    # (NULL for rows predating run tracking). Not a FK: it's a run marker,
+    # and refresh history may be pruned independently of products.
+    last_seen_run_id = Column(UUID(as_uuid=True), nullable=True)
+
+    # sha256 of the normalized product (incl. variants, tags, embedding model).
+    # Equal hash on re-ingest => nothing to rewrite (see store_service._prepare).
+    content_hash = Column(String(64), nullable=True)
+    embedding_model = Column(String(100), nullable=True)  # which model produced `embedding`
 
     first_seen = Column(DateTime, default=datetime.utcnow, nullable=False)
     last_seen = Column(DateTime, default=datetime.utcnow, nullable=False)

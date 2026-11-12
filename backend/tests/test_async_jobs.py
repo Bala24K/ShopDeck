@@ -9,6 +9,8 @@ from app.models.job import Job
 from app.models.document import Document
 from app.services.document_service import process_document_job_in_background
 
+pytestmark = pytest.mark.db  # isolated test DB only; see tests/conftest.py
+
 
 @pytest.fixture
 def db_session():

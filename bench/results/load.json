@@ -1,0 +1,65 @@
+{
+  "benchmark": "search_load_http",
+  "environment": {
+    "timestamp_utc": "2026-11-11T20:39:14Z",
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.2",
+    "cpu": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "logical_cpus": 16,
+    "physical_cpus": 10,
+    "ram_gb": 15.7,
+    "postgres": "16.15 (Debian 16.15-1.pgdg12+2)",
+    "pgvector": "0.8.7",
+    "postgres_settings": {
+      "shared_buffers": "128MB",
+      "work_mem": "4MB",
+      "effective_cache_size": "4GB",
+      "max_parallel_workers_per_gather": "2"
+    },
+    "database_host": "docker-compose.test.yml container (pgvector/pgvector:pg16, tmpfs data dir)"
+  },
+  "config": {
+    "products": 100000,
+    "levels": [
+      1,
+      8,
+      32
+    ],
+    "seconds_per_level": 20.0,
+    "uvicorn_workers": 1,
+    "sqlalchemy_pool": "default QueuePool (5 + 10 overflow)",
+    "endpoint": "GET /search?limit=40"
+  },
+  "results": [
+    {
+      "concurrency": 1,
+      "seconds": 20.0,
+      "requests": 421,
+      "errors": 0,
+      "throughput_rps": 21.0,
+      "p50_ms": 43.6,
+      "p95_ms": 71.3,
+      "p99_ms": 89.0
+    },
+    {
+      "concurrency": 8,
+      "seconds": 20.1,
+      "requests": 1009,
+      "errors": 0,
+      "throughput_rps": 50.2,
+      "p50_ms": 150.2,
+      "p95_ms": 213.9,
+      "p99_ms": 246.5
+    },
+    {
+      "concurrency": 32,
+      "seconds": 20.5,
+      "requests": 917,
+      "errors": 0,
+      "throughput_rps": 44.6,
+      "p50_ms": 632.0,
+      "p95_ms": 980.2,
+      "p99_ms": 1141.7
+    }
+  ]
+}

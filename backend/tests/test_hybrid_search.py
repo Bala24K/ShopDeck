@@ -9,6 +9,8 @@ from app.models.document import Document
 from app.services.document_service import ingest_document_synchronous
 from app.search.document_search import search_documents_hybrid, DocumentSearchFilters
 
+pytestmark = pytest.mark.db  # isolated test DB only; see tests/conftest.py
+
 
 @pytest.fixture
 def db_session():

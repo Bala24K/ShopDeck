@@ -36,3 +36,23 @@ class StoreRefreshOut(BaseModel):
     products_found: int | None
     products_updated: int | None
     error_message: str | None
+    job_id: UUID | None = None
+    job_status: str | None = None
+    deduplicated: bool = False  # an equivalent refresh job was already queued or running
+
+
+class RefreshRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    store_id: UUID
+    job_id: UUID | None
+    started_at: datetime
+    finished_at: datetime | None
+    result: str | None
+    fetch_complete: bool | None
+    products_found: int | None
+    products_updated: int | None
+    products_deactivated: int | None
+    error_message: str | None
+    diagnostics: dict | None

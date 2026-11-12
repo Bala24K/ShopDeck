@@ -31,7 +31,10 @@ def _github_quota_available() -> bool:
         return False
 
 
-pytestmark = pytest.mark.skipif(not _github_quota_available(), reason="GitHub API rate limit exhausted for this IP")
+pytestmark = [
+    pytest.mark.db,  # isolated test DB only; see tests/conftest.py
+    pytest.mark.skipif(not _github_quota_available(), reason="GitHub API rate limit exhausted for this IP"),
+]
 
 
 @pytest.fixture

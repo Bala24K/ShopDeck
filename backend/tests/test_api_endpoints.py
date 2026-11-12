@@ -10,6 +10,8 @@ from app.main import app
 from app.models.audit import AuditLog
 from app.models.user import User
 
+pytestmark = pytest.mark.db  # isolated test DB only; see tests/conftest.py
+
 client = TestClient(app)
 
 

@@ -1,0 +1,218 @@
+{
+  "benchmark": "search",
+  "environment": {
+    "timestamp_utc": "2026-11-11T20:37:18Z",
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.2",
+    "cpu": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "logical_cpus": 16,
+    "physical_cpus": 10,
+    "ram_gb": 15.7,
+    "postgres": "16.15 (Debian 16.15-1.pgdg12+2)",
+    "pgvector": "0.8.7",
+    "postgres_settings": {
+      "shared_buffers": "128MB",
+      "work_mem": "4MB",
+      "effective_cache_size": "4GB",
+      "max_parallel_workers_per_gather": "2"
+    },
+    "database_host": "docker-compose.test.yml container (pgvector/pgvector:pg16, tmpfs data dir)"
+  },
+  "config": {
+    "sizes": [
+      10000,
+      100000
+    ],
+    "rounds": 5,
+    "limit": 40
+  },
+  "results": [
+    {
+      "n": 10000,
+      "bulk_ingest_seconds": 16.69,
+      "hybrid_search": {
+        "queries": 20,
+        "rounds": 5,
+        "samples": 100,
+        "p50_ms": 31.83,
+        "p95_ms": 41.5,
+        "p99_ms": 67.0,
+        "mean_ms": 33.85,
+        "mean_results": 40.0
+      },
+      "catalogue_http_in_process": {
+        "first_page_200_rows": {
+          "p50_ms": 24.41,
+          "p95_ms": 33.97
+        },
+        "page_50_200_rows": {
+          "p50_ms": 18.57,
+          "p95_ms": 19.66
+        }
+      },
+      "plans": {
+        "lexical_arm": {
+          "indexes_used": [
+            "ix_products_name_trgm",
+            "ix_products_search_tsv",
+            "stores_pkey"
+          ],
+          "seq_scans": [],
+          "execution_ms": 3.551,
+          "plan": "Limit  (cost=1867.81..1867.82 rows=1 width=20) (actual time=3.524..3.528 rows=26 loops=1)\n  Buffers: shared hit=442\n  ->  Sort  (cost=1867.81..1867.82 rows=1 width=20) (actual time=3.523..3.526 rows=26 loops=1)\n        Sort Key: (ts_rank_cd(p.search_tsv, '''merino'' & ''sweater'''::tsquery)) DESC, p.id\n        Sort Method: quicksort  Memory: 26kB\n        Buffers: shared hit=442\n        ->  Nested Loop  (cost=1762.36..1867.80 rows=1 width=20) (actual time=3.364..3.513 rows=26 loops=1)\n              Buffers: shared hit=442\n              ->  Bitmap Heap Scan on products p  (cost=1762.21..1863.33 rows=27 width=194) (actual time=3.339..3.387 rows=26 loops=1)\n                    Recheck Cond: ((search_tsv @@ '''merino'' & ''sweater'''::tsquery) OR ((name)::text ~~* '%merino sweater%'::text))\n                    Filter: is_active\n                    Heap Blocks: exact=25\n                    Buffers: shared hit=440\n                    ->  BitmapOr  (cost=1762.21..1762.21 rows=27 width=0) (actual time=3.328..3.328 rows=0 loops=1)\n                          Buffers: shared hit=415\n                          ->  Bitmap Index Scan on ix_products_search_tsv  (cost=0.00..1143.58 rows=26 width=0) (actual time=2.022..2.022 rows=26 loops=1)\n                                Index Cond: (search_tsv @@ '''merino'' & ''sweater'''::tsquery)\n                                Buffers: shared hit=269\n                          ->  Bitmap Index Scan on ix_products_name_trgm  (cost=0.00..618.62 rows=1 width=0) (actual time=1.305..1.305 rows=26 loops=1)\n                                Index Cond: ((name)::text ~~* '%merino sweater%'::text)\n                                Buffers: shared hit=146\n              ->  Memoize  (cost=0.15..1.95 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=26)\n                    Cache Key: p.store_id\n                    Cache Mode: logical\n                    Hits: 25  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB\n                    Buffers: shared hit=2\n                    ->  Index Scan using stores_pkey on stores s  (cost=0.14..1.94 rows=1 width=16) (actual time=0.010..0.010 rows=1 loops=1)\n                          Index Cond: (id = p.store_id)\n                          Filter: (user_id = 'f08feaa9-0890-455b-bbcd-5521c4a04c7a'::uuid)\n                          Buffers: shared hit=2\nPlanning:\n  Buffers: shared hit=2\nPlanning Time: 0.203 ms\nExecution Time: 3.551 ms"
+        },
+        "semantic_arm": {
+          "indexes_used": [
+            "ix_stores_user_id"
+          ],
+          "seq_scans": [
+            "products"
+          ],
+          "execution_ms": 7.026,
+          "plan": "Limit  (cost=3502.70..3503.00 rows=120 width=32) (actual time=6.995..7.006 rows=120 loops=1)\n  Buffers: shared hit=3336\n  ->  Sort  (cost=3502.70..3503.11 rows=167 width=32) (actual time=6.994..6.999 rows=120 loops=1)\n        Sort Key: ((p.embedding <=> '[0,0,0,0.174078,0,0,0,0,0.174078,0,0,0,0,0,0,0.174078,0,0,0,0.174078,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.174078,0,0,0,0,0,0,0,0,0.174078,0,0,0,0,0.174078,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.174078,0,0,0,0,0,0,0,0.174078,0,0,0,0,0,0,0,0,0.174078,0,0,0,0,0,0,0,0.174078,0.174078,0.174078,0,0.174078,0,0,0,0,0,0,0,0.174078,0,0,0,0,0,0,0.174078,0,0,0,0,0.174078,0,0,0,0.174078,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.174078,0,0,0,0.174078,0,0,0,0,0,0.174078,0,0,0,0,0,0,0,0,0,0,0,0.174078,0,0.174078,0,0,0.174078,0,0.174078,0,0,0,0.174078,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.174078,0,0,0,0,0,0,0,0,0,0.174078,0,0,0,0,0.174078,0.174078,0,0,0,0,0,0,0,0,0,0,0,0.174078,0,0,0,0,0,0,0,0,0,0,0,0,0.174078,0,0.174078,0,0,0,0,0,0,0]'::vector))\n        Sort Method: top-N heapsort  Memory: 39kB\n        Buffers: shared hit=3336\n        ->  Hash Join  (cost=8.17..3496.53 rows=167 width=32) (actual time=0.014..6.240 rows=10000 loops=1)\n              Hash Cond: (p.store_id = s.id)\n              Buffers: shared hit=3336\n              ->  Seq Scan on products p  (cost=0.00..3459.00 rows=10000 width=1064) (actual time=0.004..4.110 rows=10000 loops=1)\n                    Filter: (is_active AND (embedding IS NOT NULL) AND ((embedding_model)::text = 'hashing-char_wb-3to5-256-v1'::text))\n                    Buffers: shared hit=3334\n              ->  Hash  (cost=8.16..8.16 rows=1 width=16) (actual time=0.006..0.007 rows=1 loops=1)\n                    Buckets: 1024  Batches: 1  Memory Usage: 9kB\n                    Buffers: shared hit=2\n                    ->  Index Scan using ix_stores_user_id on stores s  (cost=0.14..8.16 rows=1 width=16) (actual time=0.005..0.006 rows=1 loops=1)\n                          Index Cond: (user_id = 'f08feaa9-0890-455b-bbcd-5521c4a04c7a'::uuid)\n                          Buffers: shared hit=2\nPlanning:\n  Buffers: shared hit=1\nPlanning Time: 0.124 ms\nExecution Time: 7.026 ms"
+        },
+        "catalogue_name_asc_first_page": {
+          "indexes_used": [
+            "ix_stores_user_id"
+          ],
+          "seq_scans": [
+            "products"
+          ],
+          "execution_ms": 8.8,
+          "plan": "Limit  (cost=3476.44..3476.86 rows=167 width=699) (actual time=8.756..8.776 rows=201 loops=1)\n  Buffers: shared hit=3336\n  ->  Sort  (cost=3476.44..3476.86 rows=167 width=699) (actual time=8.755..8.766 rows=201 loops=1)\n        Sort Key: products.name, products.id\n        Sort Method: top-N heapsort  Memory: 111kB\n        Buffers: shared hit=3336\n        ->  Hash Join  (cost=8.17..3470.28 rows=167 width=699) (actual time=0.023..4.977 rows=10000 loops=1)\n              Hash Cond: (products.store_id = stores.id)\n              Buffers: shared hit=3336\n              ->  Seq Scan on products  (cost=0.00..3434.00 rows=10000 width=183) (actual time=0.005..3.846 rows=10000 loops=1)\n                    Filter: (is_active IS TRUE)\n                    Buffers: shared hit=3334\n              ->  Hash  (cost=8.16..8.16 rows=1 width=532) (actual time=0.015..0.016 rows=1 loops=1)\n                    Buckets: 1024  Batches: 1  Memory Usage: 9kB\n                    Buffers: shared hit=2\n                    ->  Index Scan using ix_stores_user_id on stores  (cost=0.14..8.16 rows=1 width=532) (actual time=0.013..0.014 rows=1 loops=1)\n                          Index Cond: (user_id = 'f08feaa9-0890-455b-bbcd-5521c4a04c7a'::uuid)\n                          Buffers: shared hit=2\nPlanning Time: 0.130 ms\nExecution Time: 8.800 ms"
+        },
+        "catalogue_name_asc_deep_page": {
+          "indexes_used": [
+            "ix_stores_user_id"
+          ],
+          "seq_scans": [
+            "products"
+          ],
+          "execution_ms": 7.488,
+          "plan": "Limit  (cost=3508.86..3509.07 rows=83 width=699) (actual time=7.449..7.465 rows=201 loops=1)\n  Buffers: shared hit=3336\n  ->  Sort  (cost=3508.86..3509.07 rows=83 width=699) (actual time=7.448..7.456 rows=201 loops=1)\n        Sort Key: products.name, products.id\n        Sort Method: top-N heapsort  Memory: 109kB\n        Buffers: shared hit=3336\n        ->  Hash Join  (cost=8.17..3506.22 rows=83 width=699) (actual time=0.017..4.876 rows=4999 loops=1)\n              Hash Cond: (products.store_id = stores.id)\n              Buffers: shared hit=3336\n              ->  Seq Scan on products  (cost=0.00..3484.00 rows=5000 width=183) (actual time=0.004..4.248 rows=4999 loops=1)\n                    Filter: ((is_active IS TRUE) AND (ROW((name)::text, id) > ROW('Organic White Sweater 5225'::text, '0e0e3a4b-7338-4755-a9b1-981bee806e3a'::uuid)))\n                    Rows Removed by Filter: 5001\n                    Buffers: shared hit=3334\n              ->  Hash  (cost=8.16..8.16 rows=1 width=532) (actual time=0.010..0.010 rows=1 loops=1)\n                    Buckets: 1024  Batches: 1  Memory Usage: 9kB\n                    Buffers: shared hit=2\n                    ->  Index Scan using ix_stores_user_id on stores  (cost=0.14..8.16 rows=1 width=532) (actual time=0.009..0.009 rows=1 loops=1)\n                          Index Cond: (user_id = 'f08feaa9-0890-455b-bbcd-5521c4a04c7a'::uuid)\n                          Buffers: shared hit=2\nPlanning Time: 0.149 ms\nExecution Time: 7.488 ms"
+        },
+        "catalogue_price_desc_first_page": {
+          "indexes_used": [
+            "ix_stores_user_id"
+          ],
+          "seq_scans": [
+            "products"
+          ],
+          "execution_ms": 7.757,
+          "plan": "Limit  (cost=3475.40..3475.81 rows=162 width=699) (actual time=7.703..7.724 rows=201 loops=1)\n  Buffers: shared hit=3336\n  ->  Sort  (cost=3475.40..3475.81 rows=162 width=699) (actual time=7.702..7.713 rows=201 loops=1)\n        Sort Key: products.price DESC NULLS LAST, products.id DESC\n        Sort Method: top-N heapsort  Memory: 112kB\n        Buffers: shared hit=3336\n        ->  Hash Join  (cost=8.17..3469.46 rows=162 width=699) (actual time=0.012..4.951 rows=9708 loops=1)\n              Hash Cond: (products.store_id = stores.id)\n              Buffers: shared hit=3336\n              ->  Seq Scan on products  (cost=0.00..3434.00 rows=9708 width=183) (actual time=0.004..3.815 rows=9708 loops=1)\n                    Filter: ((is_active IS TRUE) AND (price IS NOT NULL))\n                    Rows Removed by Filter: 292\n                    Buffers: shared hit=3334\n              ->  Hash  (cost=8.16..8.16 rows=1 width=532) (actual time=0.005..0.006 rows=1 loops=1)\n                    Buckets: 1024  Batches: 1  Memory Usage: 9kB\n                    Buffers: shared hit=2\n                    ->  Index Scan using ix_stores_user_id on stores  (cost=0.14..8.16 rows=1 width=532) (actual time=0.004..0.004 rows=1 loops=1)\n                          Index Cond: (user_id = 'f08feaa9-0890-455b-bbcd-5521c4a04c7a'::uuid)\n                          Buffers: shared hit=2\nPlanning:\n  Buffers: shared hit=4\nPlanning Time: 0.116 ms\nExecution Time: 7.757 ms"
+        },
+        "catalogue_updated_desc_first_page": {
+          "indexes_used": [
+            "ix_stores_user_id"
+          ],
+          "seq_scans": [
+            "products"
+          ],
+          "execution_ms": 8.333,
+          "plan": "Limit  (cost=3476.44..3476.86 rows=167 width=699) (actual time=8.294..8.310 rows=201 loops=1)\n  Buffers: shared hit=3336\n  ->  Sort  (cost=3476.44..3476.86 rows=167 width=699) (actual time=8.293..8.300 rows=201 loops=1)\n        Sort Key: products.last_updated DESC, products.id DESC\n        Sort Method: top-N heapsort  Memory: 111kB\n        Buffers: shared hit=3336\n        ->  Hash Join  (cost=8.17..3470.28 rows=167 width=699) (actual time=0.011..5.292 rows=10000 loops=1)\n              Hash Cond: (products.store_id = stores.id)\n              Buffers: shared hit=3336\n              ->  Seq Scan on products  (cost=0.00..3434.00 rows=10000 width=183) (actual time=0.003..4.089 rows=10000 loops=1)\n                    Filter: (is_active IS TRUE)\n                    Buffers: shared hit=3334\n              ->  Hash  (cost=8.16..8.16 rows=1 width=532) (actual time=0.005..0.006 rows=1 loops=1)\n                    Buckets: 1024  Batches: 1  Memory Usage: 9kB\n                    Buffers: shared hit=2\n                    ->  Index Scan using ix_stores_user_id on stores  (cost=0.14..8.16 rows=1 width=532) (actual time=0.004..0.004 rows=1 loops=1)\n                          Index Cond: (user_id = 'f08feaa9-0890-455b-bbcd-5521c4a04c7a'::uuid)\n                          Buffers: shared hit=2\nPlanning:\n  Buffers: shared hit=4\nPlanning Time: 0.118 ms\nExecution Time: 8.333 ms"
+        },
+        "substring_fallback": {
+          "indexes_used": [],
+          "seq_scans": [
+            "products"
+          ],
+          "execution_ms": 1.386,
+          "plan": "Limit  (cost=0.00..821.94 rows=120 width=16) (actual time=0.022..1.377 rows=120 loops=1)\n  Buffers: shared hit=856\n  ->  Seq Scan on products p  (cost=0.00..3459.00 rows=505 width=16) (actual time=0.021..1.370 rows=120 loops=1)\n        Filter: ((name)::text ~~* '%sweat%'::text)\n        Rows Removed by Filter: 2448\n        Buffers: shared hit=856\nPlanning:\n  Buffers: shared hit=1\nPlanning Time: 0.100 ms\nExecution Time: 1.386 ms"
+        }
+      }
+    },
+    {
+      "n": 100000,
+      "bulk_ingest_seconds": 248.18,
+      "hybrid_search": {
+        "queries": 20,
+        "rounds": 5,
+        "samples": 100,
+        "p50_ms": 38.55,
+        "p95_ms": 57.08,
+        "p99_ms": 70.18,
+        "mean_ms": 41.5,
+        "mean_results": 40.0
+      },
+      "catalogue_http_in_process": {
+        "first_page_200_rows": {
+          "p50_ms": 132.84,
+          "p95_ms": 141.82
+        },
+        "page_50_200_rows": {
+          "p50_ms": 127.86,
+          "p95_ms": 137.24
+        }
+      },
+      "plans": {
+        "lexical_arm": {
+          "indexes_used": [
+            "ix_products_name_trgm",
+            "ix_products_search_tsv",
+            "stores_pkey"
+          ],
+          "seq_scans": [],
+          "execution_ms": 10.459,
+          "plan": "Limit  (cost=4290.28..4290.29 rows=4 width=20) (actual time=10.366..10.387 rows=120 loops=1)\n  Buffers: shared hit=861 read=264\n  ->  Sort  (cost=4290.28..4290.29 rows=4 width=20) (actual time=10.365..10.374 rows=120 loops=1)\n        Sort Key: (ts_rank_cd(p.search_tsv, '''merino'' & ''sweater'''::tsquery)) DESC, p.id\n        Sort Method: top-N heapsort  Memory: 39kB\n        Buffers: shared hit=861 read=264\n        ->  Nested Loop  (cost=3306.00..4290.24 rows=4 width=20) (actual time=8.766..10.261 rows=251 loops=1)\n              Buffers: shared hit=861 read=264\n              ->  Bitmap Heap Scan on products p  (cost=3305.85..4283.05 rows=260 width=195) (actual time=8.739..9.635 rows=251 loops=1)\n                    Recheck Cond: ((search_tsv @@ '''merino'' & ''sweater'''::tsquery) OR ((name)::text ~~* '%merino sweater%'::text))\n                    Filter: is_active\n                    Heap Blocks: exact=266\n                    Buffers: shared hit=859 read=264\n                    ->  BitmapOr  (cost=3305.85..3305.85 rows=260 width=0) (actual time=8.698..8.699 rows=0 loops=1)\n                          Buffers: shared hit=809 read=48\n                          ->  Bitmap Index Scan on ix_products_search_tsv  (cost=0.00..1858.79 rows=250 width=0) (actual time=3.986..3.986 rows=269 loops=1)\n                                Index Cond: (search_tsv @@ '''merino'' & ''sweater'''::tsquery)\n                                Buffers: shared hit=440 read=6\n                          ->  Bitmap Index Scan on ix_products_name_trgm  (cost=0.00..1446.92 rows=10 width=0) (actual time=4.710..4.710 rows=269 loops=1)\n                                Index Cond: ((name)::text ~~* '%merino sweater%'::text)\n                                Buffers: shared hit=369 read=42\n              ->  Memoize  (cost=0.15..0.35 rows=1 width=16) (actual time=0.000..0.000 rows=1 loops=251)\n                    Cache Key: p.store_id\n                    Cache Mode: logical\n                    Hits: 250  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB\n                    Buffers: shared hit=2\n                    ->  Index Scan using stores_pkey on stores s  (cost=0.14..0.34 rows=1 width=16) (actual time=0.012..0.012 rows=1 loops=1)\n                          Index Cond: (id = p.store_id)\n                          Filter: (user_id = 'f08feaa9-0890-455b-bbcd-5521c4a04c7a'::uuid)\n                          Buffers: shared hit=2\nPlanning:\n  Buffers: shared hit=2\nPlanning Time: 0.263 ms\nExecution Time: 10.459 ms"
+        },
+        "semantic_arm": {
+          "indexes_used": [
+            "ix_products_embedding_hnsw",
+            "ix_stores_user_id"
+          ],
+          "seq_scans": [],
+          "execution_ms": 3.818,
+          "plan": "Limit  (cost=463.87..15731.37 rows=120 width=32) (actual time=1.397..3.790 rows=120 loops=1)\n  Buffers: shared hit=890 read=752\n  ->  Nested Loop  (cost=463.87..212427.60 rows=1666 width=32) (actual time=1.397..3.781 rows=120 loops=1)\n        Join Filter: (s.id = p.store_id)\n        Buffers: shared hit=890 read=752\n        ->  Index Scan using ix_products_embedding_hnsw on products p  (cost=463.73..210907.40 rows=99970 width=1064) (actual time=1.381..3.713 rows=120 loops=1)\n              Order By: (embedding <=> '[0,0,0,0.174078,0,0,0,0,0.174078,0,0,0,0,0,0,0.174078,0,0,0,0.174078,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.174078,0,0,0,0,0,0,0,0,0.174078,0,0,0,0,0.174078,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.174078,0,0,0,0,0,0,0,0.174078,0,0,0,0,0,0,0,0,0.174078,0,0,0,0,0,0,0,0.174078,0.174078,0.174078,0,0.174078,0,0,0,0,0,0,0,0.174078,0,0,0,0,0,0,0.174078,0,0,0,0,0.174078,0,0,0,0.174078,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.174078,0,0,0,0.174078,0,0,0,0,0,0.174078,0,0,0,0,0,0,0,0,0,0,0,0.174078,0,0.174078,0,0,0.174078,0,0.174078,0,0,0,0.174078,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.174078,0,0,0,0,0,0,0,0,0,0.174078,0,0,0,0,0.174078,0.174078,0,0,0,0,0,0,0,0,0,0,0,0.174078,0,0,0,0,0,0,0,0,0,0,0,0,0.174078,0,0.174078,0,0,0,0,0,0,0]'::vector)\n              Filter: (is_active AND (embedding IS NOT NULL) AND ((embedding_model)::text = 'hashing-char_wb-3to5-256-v1'::text))\n              Buffers: shared hit=888 read=752\n        ->  Materialize  (cost=0.14..8.16 rows=1 width=16) (actual time=0.000..0.000 rows=1 loops=120)\n              Buffers: shared hit=2\n              ->  Index Scan using ix_stores_user_id on stores s  (cost=0.14..8.16 rows=1 width=16) (actual time=0.009..0.009 rows=1 loops=1)\n                    Index Cond: (user_id = 'f08feaa9-0890-455b-bbcd-5521c4a04c7a'::uuid)\n                    Buffers: shared hit=2\nPlanning:\n  Buffers: shared hit=1\nPlanning Time: 0.157 ms\nExecution Time: 3.818 ms"
+        },
+        "catalogue_name_asc_first_page": {
+          "indexes_used": [
+            "ix_stores_user_id"
+          ],
+          "seq_scans": [
+            "products"
+          ],
+          "execution_ms": 136.285,
+          "plan": "Limit  (cost=36915.89..36916.39 rows=201 width=701) (actual time=136.185..136.209 rows=201 loops=1)\n  Buffers: shared hit=6132 read=29425\n  ->  Sort  (cost=36915.89..36920.05 rows=1666 width=701) (actual time=136.184..136.197 rows=201 loops=1)\n        Sort Key: products.name, products.id\n        Sort Method: top-N heapsort  Memory: 112kB\n        Buffers: shared hit=6132 read=29425\n        ->  Hash Join  (cost=8.17..36843.83 rows=1666 width=701) (actual time=0.094..99.012 rows=100000 loops=1)\n              Hash Cond: (products.store_id = stores.id)\n              Buffers: shared hit=6132 read=29425\n              ->  Seq Scan on products  (cost=0.00..36554.70 rows=99970 width=185) (actual time=0.019..82.805 rows=100000 loops=1)\n                    Filter: (is_active IS TRUE)\n                    Buffers: shared hit=6130 read=29425\n              ->  Hash  (cost=8.16..8.16 rows=1 width=532) (actual time=0.015..0.016 rows=1 loops=1)\n                    Buckets: 1024  Batches: 1  Memory Usage: 9kB\n                    Buffers: shared hit=2\n                    ->  Index Scan using ix_stores_user_id on stores  (cost=0.14..8.16 rows=1 width=532) (actual time=0.012..0.013 rows=1 loops=1)\n                          Index Cond: (user_id = 'f08feaa9-0890-455b-bbcd-5521c4a04c7a'::uuid)\n                          Buffers: shared hit=2\nPlanning Time: 0.169 ms\nExecution Time: 136.285 ms"
+        },
+        "catalogue_name_asc_deep_page": {
+          "indexes_used": [
+            "ix_stores_user_id"
+          ],
+          "seq_scans": [
+            "products"
+          ],
+          "execution_ms": 121.142,
+          "plan": "Limit  (cost=37239.23..37239.73 rows=201 width=701) (actual time=121.079..121.104 rows=201 loops=1)\n  Buffers: shared hit=6164 read=29393\n  ->  Sort  (cost=37239.23..37241.31 rows=833 width=701) (actual time=121.078..121.092 rows=201 loops=1)\n        Sort Key: products.name, products.id\n        Sort Method: top-N heapsort  Memory: 116kB\n        Buffers: shared hit=6164 read=29393\n        ->  Hash Join  (cost=8.17..37203.20 rows=833 width=701) (actual time=0.036..99.500 rows=49999 loops=1)\n              Hash Cond: (products.store_id = stores.id)\n              Buffers: shared hit=6164 read=29393\n              ->  Seq Scan on products  (cost=0.00..37054.55 rows=49985 width=185) (actual time=0.019..90.111 rows=49999 loops=1)\n                    Filter: ((is_active IS TRUE) AND (ROW((name)::text, id) > ROW('Organic White Tee 87729'::text, '47a43a2e-147c-4a11-a8c5-b0b122f704e4'::uuid)))\n                    Rows Removed by Filter: 50001\n                    Buffers: shared hit=6162 read=29393\n              ->  Hash  (cost=8.16..8.16 rows=1 width=532) (actual time=0.013..0.014 rows=1 loops=1)\n                    Buckets: 1024  Batches: 1  Memory Usage: 9kB\n                    Buffers: shared hit=2\n                    ->  Index Scan using ix_stores_user_id on stores  (cost=0.14..8.16 rows=1 width=532) (actual time=0.011..0.012 rows=1 loops=1)\n                          Index Cond: (user_id = 'f08feaa9-0890-455b-bbcd-5521c4a04c7a'::uuid)\n                          Buffers: shared hit=2\nPlanning Time: 0.172 ms\nExecution Time: 121.142 ms"
+        },
+        "catalogue_price_desc_first_page": {
+          "indexes_used": [
+            "ix_stores_user_id"
+          ],
+          "seq_scans": [
+            "products"
+          ],
+          "execution_ms": 118.089,
+          "plan": "Limit  (cost=36905.54..36906.04 rows=201 width=701) (actual time=118.031..118.050 rows=201 loops=1)\n  Buffers: shared hit=6196 read=29361\n  ->  Sort  (cost=36905.54..36909.58 rows=1617 width=701) (actual time=118.030..118.039 rows=201 loops=1)\n        Sort Key: products.price DESC NULLS LAST, products.id DESC\n        Sort Method: top-N heapsort  Memory: 113kB\n        Buffers: shared hit=6196 read=29361\n        ->  Hash Join  (cost=8.17..36835.59 rows=1617 width=701) (actual time=0.049..89.599 rows=96962 loops=1)\n              Hash Cond: (products.store_id = stores.id)\n              Buffers: shared hit=6196 read=29361\n              ->  Seq Scan on products  (cost=0.00..36554.70 rows=97041 width=185) (actual time=0.026..76.043 rows=96962 loops=1)\n                    Filter: ((is_active IS TRUE) AND (price IS NOT NULL))\n                    Rows Removed by Filter: 3038\n                    Buffers: shared hit=6194 read=29361\n              ->  Hash  (cost=8.16..8.16 rows=1 width=532) (actual time=0.017..0.018 rows=1 loops=1)\n                    Buckets: 1024  Batches: 1  Memory Usage: 9kB\n                    Buffers: shared hit=2\n                    ->  Index Scan using ix_stores_user_id on stores  (cost=0.14..8.16 rows=1 width=532) (actual time=0.014..0.015 rows=1 loops=1)\n                          Index Cond: (user_id = 'f08feaa9-0890-455b-bbcd-5521c4a04c7a'::uuid)\n                          Buffers: shared hit=2\nPlanning Time: 0.160 ms\nExecution Time: 118.089 ms"
+        },
+        "catalogue_updated_desc_first_page": {
+          "indexes_used": [
+            "ix_stores_user_id"
+          ],
+          "seq_scans": [
+            "products"
+          ],
+          "execution_ms": 121.296,
+          "plan": "Limit  (cost=36915.89..36916.39 rows=201 width=701) (actual time=121.248..121.266 rows=201 loops=1)\n  Buffers: shared hit=6228 read=29329\n  ->  Sort  (cost=36915.89..36920.05 rows=1666 width=701) (actual time=121.246..121.254 rows=201 loops=1)\n        Sort Key: products.last_updated DESC, products.id DESC\n        Sort Method: top-N heapsort  Memory: 112kB\n        Buffers: shared hit=6228 read=29329\n        ->  Hash Join  (cost=8.17..36843.83 rows=1666 width=701) (actual time=0.032..90.973 rows=100000 loops=1)\n              Hash Cond: (products.store_id = stores.id)\n              Buffers: shared hit=6228 read=29329\n              ->  Seq Scan on products  (cost=0.00..36554.70 rows=99970 width=185) (actual time=0.015..76.565 rows=100000 loops=1)\n                    Filter: (is_active IS TRUE)\n                    Buffers: shared hit=6226 read=29329\n              ->  Hash  (cost=8.16..8.16 rows=1 width=532) (actual time=0.013..0.014 rows=1 loops=1)\n                    Buckets: 1024  Batches: 1  Memory Usage: 9kB\n                    Buffers: shared hit=2\n                    ->  Index Scan using ix_stores_user_id on stores  (cost=0.14..8.16 rows=1 width=532) (actual time=0.011..0.012 rows=1 loops=1)\n                          Index Cond: (user_id = 'f08feaa9-0890-455b-bbcd-5521c4a04c7a'::uuid)\n                          Buffers: shared hit=2\nPlanning Time: 0.143 ms\nExecution Time: 121.296 ms"
+        },
+        "substring_fallback": {
+          "indexes_used": [],
+          "seq_scans": [
+            "products"
+          ],
+          "execution_ms": 5.637,
+          "plan": "Limit  (cost=0.00..1093.48 rows=120 width=16) (actual time=0.290..5.615 rows=120 loops=1)\n  Buffers: shared hit=785 read=1840\n  ->  Seq Scan on products p  (cost=0.00..36804.62 rows=4039 width=16) (actual time=0.288..5.601 rows=120 loops=1)\n        Filter: ((name)::text ~~* '%sweat%'::text)\n        Rows Removed by Filter: 2508\n        Buffers: shared hit=785 read=1840\nPlanning:\n  Buffers: shared hit=1\nPlanning Time: 0.155 ms\nExecution Time: 5.637 ms"
+        }
+      }
+    }
+  ]
+}

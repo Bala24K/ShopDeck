@@ -8,20 +8,21 @@ from app.models.engagement import Alert, AlertCondition
 from app.models.product import Product
 from app.models.store import Store
 from app.schemas.product import AlertCreate, AlertOut
-from app.services.current_user import get_current_user_id
+from app.models.user import User
+from app.security.auth import get_current_user_optional
 
 router = APIRouter(prefix="/alerts", tags=["alerts"])
 
 
 @router.get("", response_model=list[AlertOut])
-def list_alerts(db: Session = Depends(get_db)):
-    user_id = get_current_user_id(db)
+def list_alerts(db: Session = Depends(get_db), user: User = Depends(get_current_user_optional)):
+    user_id = user.id
     return db.query(Alert).filter(Alert.user_id == user_id).order_by(Alert.created_at.desc()).all()
 
 
 @router.post("", response_model=AlertOut, status_code=201)
-def create_alert(payload: AlertCreate, db: Session = Depends(get_db)):
-    user_id = get_current_user_id(db)
+def create_alert(payload: AlertCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user_optional)):
+    user_id = user.id
 
     product = (
         db.query(Product)
@@ -49,8 +50,8 @@ def create_alert(payload: AlertCreate, db: Session = Depends(get_db)):
 
 
 @router.delete("/{alert_id}", status_code=204)
-def delete_alert(alert_id: UUID, db: Session = Depends(get_db)):
-    user_id = get_current_user_id(db)
+def delete_alert(alert_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user_optional)):
+    user_id = user.id
     alert = db.query(Alert).filter(Alert.id == alert_id, Alert.user_id == user_id).first()
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")

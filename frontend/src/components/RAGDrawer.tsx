@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useDialog } from "../hooks/useDialog";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Sparkles, BookOpen, Send, ShieldCheck, FileText, ChevronDown, ChevronUp } from "lucide-react";
 import { api } from "../api/client";
@@ -39,6 +40,7 @@ interface RAGDrawerProps {
 }
 
 export function RAGDrawer({ isOpen, onClose }: RAGDrawerProps) {
+  const panelRef = useDialog<HTMLDivElement>(onClose, true, isOpen);
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
   const [response, setResponse] = useState<RAGResponse | null>(null);
@@ -99,6 +101,11 @@ export function RAGDrawer({ isOpen, onClose }: RAGDrawerProps) {
 
           {/* Drawer Panel */}
           <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rag-drawer-title"
+            tabIndex={-1}
             initial={{ x: "100%" }}
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
@@ -109,12 +116,13 @@ export function RAGDrawer({ isOpen, onClose }: RAGDrawerProps) {
             <div className="px-6 py-4 border-b border-[var(--color-border)] flex items-center justify-between bg-[var(--color-surface)]">
               <div className="flex items-center gap-2">
                 <Sparkles className="text-[var(--color-primary)] w-5 h-5" />
-                <h2 className="font-[family-name:var(--font-display)] font-semibold text-lg text-[var(--color-text-primary)]">
+                <h2 id="rag-drawer-title" className="font-[family-name:var(--font-display)] font-semibold text-lg text-[var(--color-text-primary)]">
                   GenAI & Grounded RAG
                 </h2>
               </div>
               <button
                 onClick={onClose}
+                aria-label="Close AI assistant"
                 className="p-1.5 rounded-lg text-[var(--color-text-muted)] hover:bg-[var(--color-secondary-tint)] transition-colors cursor-pointer"
               >
                 <X size={18} />

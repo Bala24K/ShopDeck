@@ -8,6 +8,8 @@ from app.models.user import User
 from app.services.document_service import ingest_document_synchronous
 from app.search.document_search import search_documents_hybrid
 
+pytestmark = pytest.mark.db  # isolated test DB only; see tests/conftest.py
+
 
 @pytest.fixture
 def db_session():

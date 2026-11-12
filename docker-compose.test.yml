@@ -1,0 +1,34 @@
+# Disposable PostgreSQL + pgvector instance for the backend test suite.
+#
+#   docker compose -f docker-compose.test.yml up -d --wait
+#   TEST_DATABASE_URL=postgresql+psycopg2://shopdeck_test:shopdeck_test@127.0.0.1:55432/shopdeck_test
+#
+# Deliberately separate from docker-compose.yml:
+#   - its own compose project name, so `down -v` here can never touch the dev volume
+#   - data lives on tmpfs: stopping the container erases everything
+#   - bound to 127.0.0.1 only, on a non-default port (55432) so it can't be
+#     confused with a dev Postgres on 5432
+#   - the init script stamps the database with a "disposable" marker that
+#     backend/tests/conftest.py checks before it drops/migrates/truncates anything
+name: shopdeck-test
+
+services:
+  test-db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: shopdeck_test
+      POSTGRES_PASSWORD: shopdeck_test
+      POSTGRES_DB: shopdeck_test
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./backend/tests/db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h forces TCP: during initdb the temporary server only listens on the
+      # unix socket, so this can't report healthy before init scripts finish.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U shopdeck_test -d shopdeck_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

@@ -1,7 +1,8 @@
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence } from "framer-motion";
-import { WifiOff } from "lucide-react";
-import { Header } from "./components/Header";
+import { WifiOff, AlertTriangle } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Header, type View } from "./components/Header";
 import { DeckRow } from "./components/DeckRow";
 import { AddStoreModal } from "./components/AddStoreModal";
 import { ConfirmRemoveDialog } from "./components/ConfirmRemoveDialog";
@@ -10,22 +11,44 @@ import { ResultsGrid } from "./components/ResultsGrid";
 import { ProductDetailDrawer } from "./components/ProductDetailDrawer";
 import { SavedDrawer } from "./components/SavedDrawer";
 import { RAGDrawer } from "./components/RAGDrawer";
+import { OpsDashboard } from "./components/ops/OpsDashboard";
+import { CatalogueTable } from "./components/catalogue/CatalogueTable";
 import { ToastProvider, useToast } from "./context/ToastContext";
+import { LiveProvider, useFallbackInterval } from "./context/LiveContext";
 import { api, ApiRequestError } from "./api/client";
-import type { Store, Product, SearchResultItem, SavedProductEntry } from "./types";
+import type { Store, Product, SearchResultItem } from "./types";
 
 const MAX_STORES = 8;
+const VIEWS: View[] = ["deck", "operations", "catalogue"];
+
+function viewFromHash(): View {
+  const v = window.location.hash.replace(/^#\/?/, "") as View;
+  return VIEWS.includes(v) ? v : "deck";
+}
 
 function AppInner() {
   const toast = useToast();
+  const queryClient = useQueryClient();
+  const [view, setView] = useState<View>(viewFromHash);
 
-  const [stores, setStores] = useState<Store[]>([]);
-  const [storesLoaded, setStoresLoaded] = useState(false);
-  const [backendUnreachable, setBackendUnreachable] = useState(false);
+  useEffect(() => {
+    const onHash = () => setView(viewFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  const navigate = (next: View) => {
+    window.location.hash = next === "deck" ? "" : `/${next}`;
+    setView(next);
+  };
+
+  // Server state. Store progress arrives over the event stream; polling is the fallback.
+  const storesQuery = useQuery({ queryKey: ["stores"], queryFn: api.listStores, refetchInterval: useFallbackInterval(5000) });
+  const savedQuery = useQuery({ queryKey: ["saved"], queryFn: api.listSaved });
+  const stores = storesQuery.data ?? [];
+  const saved = savedQuery.data ?? [];
 
   const [showAddStore, setShowAddStore] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<Store | null>(null);
-  const [isRemoving, setIsRemoving] = useState(false);
 
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResultItem[]>([]);
@@ -33,34 +56,8 @@ function AppInner() {
   const [isSearching, setIsSearching] = useState(false);
 
   const [activeProduct, setActiveProduct] = useState<Product | null>(null);
-  const [saved, setSaved] = useState<SavedProductEntry[]>([]);
   const [showSaved, setShowSaved] = useState(false);
   const [showRAG, setShowRAG] = useState(false);
-
-  const loadStores = useCallback(async () => {
-    try {
-      const data = await api.listStores();
-      setStores(data);
-      setBackendUnreachable(false);
-    } catch (err) {
-      if (err instanceof ApiRequestError && err.status === 0) setBackendUnreachable(true);
-    } finally {
-      setStoresLoaded(true);
-    }
-  }, []);
-
-  const loadSaved = useCallback(async () => {
-    try {
-      setSaved(await api.listSaved());
-    } catch {
-      // non-critical -- saved panel just stays empty until next successful load
-    }
-  }, []);
-
-  useEffect(() => {
-    loadStores();
-    loadSaved();
-  }, [loadStores, loadSaved]);
 
   useEffect(() => {
     if (!query) {
@@ -90,55 +87,40 @@ function AppInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
 
-  function handleStoreAdded(store: Store) {
-    setStores((prev) => [...prev, store]);
-  }
+  const handleStoreAdded = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ["jobs"] });
+  }, [queryClient]);
 
-  function handleStoreUpdated(updated: Store) {
-    setStores((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+  const handleStoreUpdated = useCallback((updated: Store) => {
     if (updated.status === "ready") toast.show(`${updated.name} is ready -- ${updated.product_count} products indexed`, "success");
     if (updated.status === "degraded") toast.show(`${updated.name} added with some issues`, "info");
-  }
+  }, [toast]);
 
-  async function handleRefreshStore(id: string) {
-    try {
-      await api.refreshStore(id);
-      toast.show("Refreshing store...", "info");
-      let attempts = 0;
-      const interval = setInterval(async () => {
-        attempts += 1;
-        const updated = await api.listStores();
-        const match = updated.find((s) => s.id === id);
-        if (match) setStores((prev) => prev.map((s) => (s.id === id ? match : s)));
-        if (!match || match.status === "ready" || match.status === "degraded" || match.status === "failed" || attempts > 15) {
-          clearInterval(interval);
-        }
-      }, 700);
-    } catch (err) {
-      toast.show(err instanceof ApiRequestError ? err.message : "Couldn't refresh that store", "error");
-    }
-  }
+  const refreshMutation = useMutation({
+    mutationFn: (id: string) => api.refreshStore(id),
+    onSuccess: (res) => {
+      toast.show(res.deduplicated ? "A refresh is already queued for this store" : "Refresh queued", "info");
+      queryClient.invalidateQueries({ queryKey: ["jobs"] });
+    },
+    onError: (err) => toast.show(err instanceof ApiRequestError ? err.message : "Couldn't refresh that store", "error"),
+  });
 
-  async function handleConfirmRemove() {
-    if (!removeTarget) return;
-    setIsRemoving(true);
-    try {
-      await api.removeStore(removeTarget.id);
-      setStores((prev) => prev.filter((s) => s.id !== removeTarget.id));
+  const removeMutation = useMutation({
+    mutationFn: (id: string) => api.removeStore(id),
+    onSuccess: (_data, id) => {
+      queryClient.setQueryData<Store[]>(["stores"], (prev) => prev?.filter((s) => s.id !== id));
+      queryClient.invalidateQueries({ queryKey: ["catalogue"] });
       toast.show("Store removed", "info");
       setRemoveTarget(null);
-    } catch (err) {
-      toast.show(err instanceof ApiRequestError ? err.message : "Couldn't remove that store", "error");
-    } finally {
-      setIsRemoving(false);
-    }
-  }
+    },
+    onError: (err) => toast.show(err instanceof ApiRequestError ? err.message : "Couldn't remove that store", "error"),
+  });
 
   async function handleToggleSave(product: Product) {
     const optimisticNext = !product.is_saved;
     const applyToggle = (p: Product) => (p.id === product.id ? { ...p, is_saved: optimisticNext } : p);
 
-    setResults((prev) => prev.map((r) => ({ ...r, product: applyToggle(r.product) })));
+    setResults((prev) => prev.map((r) => (r.product.id === product.id ? { ...r, product: applyToggle(r.product) } : r)));
     setActiveProduct((prev) => (prev && prev.id === product.id ? { ...prev, is_saved: optimisticNext } : prev));
 
     try {
@@ -148,32 +130,35 @@ function AppInner() {
       } else {
         await api.unsaveProduct(product.id);
       }
-      loadSaved();
+      queryClient.invalidateQueries({ queryKey: ["saved"] });
     } catch (err) {
-      setResults((prev) => prev.map((r) => ({ ...r, product: r.product.id === product.id ? { ...r.product, is_saved: product.is_saved } : r.product })));
+      setResults((prev) => prev.map((r) => (r.product.id === product.id ? { ...r, product: { ...r.product, is_saved: product.is_saved } } : r)));
       setActiveProduct((prev) => (prev && prev.id === product.id ? { ...prev, is_saved: product.is_saved } : prev));
       toast.show(err instanceof ApiRequestError ? err.message : "Couldn't update saved items", "error");
     }
   }
 
-  if (!storesLoaded) {
+  if (storesQuery.isPending) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center" role="status" aria-label="Loading">
         <div className="w-6 h-6 border-2 border-[var(--color-hairline-strong)] border-t-[var(--color-primary)] rounded-full animate-spin" />
       </div>
     );
   }
 
-  if (backendUnreachable) {
+  if (storesQuery.isError && !storesQuery.data) {
+    const unreachable = storesQuery.error instanceof ApiRequestError && storesQuery.error.status === 0;
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-3 text-center px-4">
-        <WifiOff size={28} className="text-[var(--color-text-faint)]" />
-        <p className="text-sm font-medium">Can't reach the ShopDeck server</p>
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 text-center px-4" role="alert">
+        {unreachable ? <WifiOff size={28} className="text-[var(--color-text-faint)]" aria-hidden="true" /> : <AlertTriangle size={28} className="text-[var(--color-signal-coral)]" aria-hidden="true" />}
+        <p className="text-sm font-medium">{unreachable ? "Can't reach the ShopDeck server" : "The server returned an error"}</p>
         <p className="text-xs text-[var(--color-text-faint)] max-w-xs">
-          Make sure the backend is running (uvicorn app.main:app), then reload this page.
+          {unreachable
+            ? "Make sure the backend is running (uvicorn app.main:app), then retry."
+            : storesQuery.error instanceof Error ? storesQuery.error.message : "Unknown error"}
         </p>
         <button
-          onClick={() => { setStoresLoaded(false); loadStores(); }}
+          onClick={() => storesQuery.refetch()}
           className="mt-2 px-4 py-2.5 rounded-2xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-dim)] text-white text-sm font-medium shadow-soft transition-colors cursor-pointer"
         >
           Retry
@@ -190,32 +175,48 @@ function AppInner() {
         savedCount={saved.length}
         onOpenSaved={() => setShowSaved(true)}
         onOpenRAG={() => setShowRAG(true)}
+        view={view}
+        onNavigate={navigate}
       />
 
-      <section>
-        <div className="flex items-baseline justify-between">
-          <h1 className="font-[family-name:var(--font-display)] font-semibold text-base">Your Deck</h1>
-        </div>
-        <DeckRow
-          stores={stores}
-          maxStores={MAX_STORES}
-          onAddStore={() => setShowAddStore(true)}
-          onRefreshStore={handleRefreshStore}
-          onRequestRemove={setRemoveTarget}
-        />
-      </section>
+      {storesQuery.isError && (
+        <p role="status" className="mb-2 text-xs text-[var(--color-signal-amber)]">
+          Showing the last loaded data — the server isn't responding right now.
+        </p>
+      )}
 
-      <section className="mt-2 pb-20">
-        <SearchBar onSearch={setQuery} isSearching={isSearching} disabled={stores.length === 0} />
-        <ResultsGrid
-          results={results}
-          query={query}
-          isSearching={isSearching}
-          storesSearched={storesSearched}
-          onOpenProduct={setActiveProduct}
-          onToggleSave={handleToggleSave}
-        />
-      </section>
+      <main>
+        {view === "deck" && (
+          <>
+            <section aria-labelledby="deck-heading">
+              <div className="flex items-baseline justify-between">
+                <h1 id="deck-heading" className="font-[family-name:var(--font-display)] font-semibold text-base">Your Deck</h1>
+              </div>
+              <DeckRow
+                stores={stores}
+                maxStores={MAX_STORES}
+                onAddStore={() => setShowAddStore(true)}
+                onRefreshStore={(id) => refreshMutation.mutate(id)}
+                onRequestRemove={setRemoveTarget}
+              />
+            </section>
+
+            <section className="mt-2 pb-20" aria-label="Search">
+              <SearchBar onSearch={setQuery} isSearching={isSearching} disabled={stores.length === 0} />
+              <ResultsGrid
+                results={results}
+                query={query}
+                isSearching={isSearching}
+                storesSearched={storesSearched}
+                onOpenProduct={setActiveProduct}
+                onToggleSave={handleToggleSave}
+              />
+            </section>
+          </>
+        )}
+        {view === "operations" && <OpsDashboard stores={stores} />}
+        {view === "catalogue" && <CatalogueTable stores={stores} />}
+      </main>
 
       <AnimatePresence>
         {showAddStore && (
@@ -232,8 +233,8 @@ function AppInner() {
           <ConfirmRemoveDialog
             store={removeTarget}
             onCancel={() => setRemoveTarget(null)}
-            onConfirm={handleConfirmRemove}
-            isRemoving={isRemoving}
+            onConfirm={() => removeMutation.mutate(removeTarget.id)}
+            isRemoving={removeMutation.isPending}
           />
         )}
       </AnimatePresence>
@@ -270,7 +271,9 @@ function AppInner() {
 export default function App() {
   return (
     <ToastProvider>
-      <AppInner />
+      <LiveProvider>
+        <AppInner />
+      </LiveProvider>
     </ToastProvider>
   );
 }

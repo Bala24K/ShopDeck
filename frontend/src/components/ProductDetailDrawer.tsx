@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useDialog } from "../hooks/useDialog";
 import { motion } from "framer-motion";
 import { X, Heart, ExternalLink, BellRing, ImageOff, CheckCircle2, Star, GitFork, Circle } from "lucide-react";
 import type { Product } from "../types";
@@ -14,6 +15,7 @@ interface ProductDetailDrawerProps {
 }
 
 export function ProductDetailDrawer({ product, onClose, onToggleSave }: ProductDetailDrawerProps) {
+  const panelRef = useDialog<HTMLDivElement>(onClose);
   const [activeImage, setActiveImage] = useState(0);
   const [flying, setFlying] = useState(false);
   const [alertEmail, setAlertEmail] = useState("");
@@ -58,14 +60,19 @@ export function ProductDetailDrawer({ product, onClose, onToggleSave }: ProductD
         className="absolute inset-0 bg-[#382b4a]/35 backdrop-blur-sm"
       />
       <motion.div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="product-drawer-title"
+        tabIndex={-1}
         initial={{ x: "100%" }}
         animate={{ x: 0 }}
         exit={{ x: "100%" }}
         transition={{ type: "spring", stiffness: 300, damping: 30 }}
-        className="relative w-full max-w-md h-full bg-[var(--color-canvas)] border-l border-[var(--color-hairline)] overflow-y-auto"
+        className="relative w-full max-w-md h-full bg-[var(--color-canvas)] border-l border-[var(--color-hairline)] overflow-y-auto outline-none"
       >
         <div className="sticky top-0 flex justify-end p-4 bg-gradient-to-b from-[var(--color-canvas)] to-transparent z-10">
-          <button onClick={onClose} className="p-1.5 rounded-full bg-white/80 backdrop-blur shadow-soft hover:bg-white text-[var(--color-text-primary)] cursor-pointer">
+          <button onClick={onClose} aria-label="Close product details" className="p-1.5 rounded-full bg-white/80 backdrop-blur shadow-soft hover:bg-white text-[var(--color-text-primary)] cursor-pointer">
             <X size={18} />
           </button>
         </div>

@@ -16,8 +16,9 @@ import httpx
 
 from app.parsers.base import (
     StoreConnector, NormalizedProduct, NormalizedVariant, ParsedAvailability,
-    ConnectionCheckResult, StoreUnavailable,
+    ConnectionCheckResult, StoreUnavailable, FetchResult, FetchIssue, FetchIssueKind,
 )
+from app.parsers.http import HttpFetcher
 from app.parsers.identity import extract_identity
 
 PRODUCTS_PER_PAGE = 250  # Shopify's max page size for this endpoint
@@ -28,12 +29,9 @@ class ShopifyConnector(StoreConnector):
         parsed = urlparse(self.store_url)
         return f"{parsed.scheme}://{parsed.netloc}"
 
-    def _client(self) -> httpx.Client:
-        return httpx.Client(
-            timeout=self.timeout,
-            headers={"User-Agent": self.user_agent, "Accept": "application/json"},
-            follow_redirects=True,
-        )
+    def _client(self) -> HttpFetcher:
+        # SSRF guard, per-host rate limit/concurrency and transient-error retries: see parsers/http.py
+        return HttpFetcher(timeout=self.timeout, headers={"User-Agent": self.user_agent, "Accept": "application/json"})
 
     def check(self) -> ConnectionCheckResult:
         base = self._base_url()
@@ -65,45 +63,92 @@ class ShopifyConnector(StoreConnector):
         except (httpx.HTTPError, ValueError) as exc:
             return ConnectionCheckResult(ok=False, detail=str(exc))
 
-    def fetch_products(self, *, limit: int) -> list[NormalizedProduct]:
+    def fetch_products(self, *, limit: int) -> FetchResult:
+        """
+        Completeness rule: the fetch is complete only if we observed the end
+        of the feed (an empty page, or a short page we consumed entirely).
+        Any failure on page >= 2, an unexpected payload, or hitting `limit`
+        first yields complete=False. Shopify returns 200 + an empty list past
+        the last page, so a non-200 on a later page is a failure, not the end.
+        A failure on page 1 means nothing was fetched: StoreUnavailable.
+        """
         base = self._base_url()
+        url = urljoin(base, "/products.json")
         results: list[NormalizedProduct] = []
+        errors: list[FetchIssue] = []
+        skipped = 0
+        pages_fetched = 0
+        reached_end = False
         page = 1
+        # Backstop against a server that ignores `page` and repeats itself.
+        max_pages = limit // PRODUCTS_PER_PAGE + 5
 
-        try:
-            with self._client() as client:
-                while len(results) < limit:
-                    resp = client.get(
-                        urljoin(base, "/products.json"),
-                        params={"limit": PRODUCTS_PER_PAGE, "page": page},
-                    )
-                    if resp.status_code != 200:
-                        if page == 1:
-                            raise StoreUnavailable(f"products.json returned {resp.status_code}")
-                        break  # later pages 404'ing just means we've reached the end
+        with self._client() as client:
+            while True:
+                if page > max_pages:
+                    errors.append(FetchIssue(FetchIssueKind.LIMIT_REACHED, f"stopped after {max_pages} pages without reaching the end", url))
+                    break
+                try:
+                    resp = client.get(url, params={"limit": PRODUCTS_PER_PAGE, "page": page})
+                except httpx.HTTPError as exc:
+                    if page == 1:
+                        raise StoreUnavailable(str(exc)) from exc
+                    errors.append(FetchIssue(FetchIssueKind.HTTP_ERROR, f"page {page}: {exc}", url))
+                    break
 
-                    payload = resp.json()
-                    raw_products = payload.get("products", [])
-                    if not raw_products:
+                if resp.status_code != 200:
+                    if page == 1:
+                        raise StoreUnavailable(f"products.json returned {resp.status_code}")
+                    kind = FetchIssueKind.RATE_LIMITED if resp.status_code == 429 else FetchIssueKind.BAD_STATUS
+                    errors.append(FetchIssue(kind, f"page {page} returned {resp.status_code}", url))
+                    break
+
+                try:
+                    raw_products = resp.json()["products"]
+                    if not isinstance(raw_products, list):
+                        raise TypeError("'products' is not a list")
+                except (ValueError, KeyError, TypeError) as exc:
+                    if page == 1:
+                        raise StoreUnavailable(f"products.json returned an unrecognizable payload: {exc}") from exc
+                    errors.append(FetchIssue(FetchIssueKind.MALFORMED_PAGE, f"page {page}: {exc}", url))
+                    break
+
+                pages_fetched += 1
+                if not raw_products:
+                    reached_end = True
+                    break
+
+                consumed_all = True
+                for raw in raw_products:
+                    if len(results) >= limit:
+                        consumed_all = False
                         break
+                    product = _safe_normalize(raw, base)
+                    if product is None:
+                        skipped += 1
+                    else:
+                        results.append(product)
 
-                    for raw in raw_products:
-                        product = _safe_normalize(raw, base)
-                        if product is not None:
-                            results.append(product)
-                        if len(results) >= limit:
-                            break
+                if consumed_all and len(raw_products) < PRODUCTS_PER_PAGE:
+                    reached_end = True
+                    break
+                if len(results) >= limit:
+                    errors.append(FetchIssue(
+                        FetchIssueKind.LIMIT_REACHED,
+                        f"reached max_products_per_store={limit} before the end of the feed", url,
+                    ))
+                    break
+                page += 1
 
-                    if len(raw_products) < PRODUCTS_PER_PAGE:
-                        break
-                    page += 1
-        except httpx.HTTPError as exc:
-            if not results:
-                raise StoreUnavailable(str(exc)) from exc
-            # We got partway through — return what we have; the caller
-            # records this refresh as PARTIAL rather than FAILED.
-
-        return results
+        complete = reached_end and not errors
+        return FetchResult(
+            products=results,
+            complete=complete,
+            errors=errors,
+            pages_fetched=pages_fetched,
+            skipped_malformed=skipped,
+            checkpoint=None if complete else {"next_page": page},
+        )
 
 
 def _safe_normalize(raw: dict, base_url: str) -> NormalizedProduct | None:

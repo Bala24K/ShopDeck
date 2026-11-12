@@ -26,6 +26,10 @@ class HashEmbeddingProvider(BaseEmbeddingProvider):
     def dimension(self) -> int:
         return self._dim
 
+    @property
+    def model_id(self) -> str:
+        return f"hashing-char_wb-3to5-{self._dim}"
+
     def embed_query(self, text: str) -> list[float]:
         if not text or not text.strip():
             return [0.0] * self._dim

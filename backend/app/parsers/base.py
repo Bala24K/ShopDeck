@@ -46,6 +46,76 @@ class NormalizedProduct:
     raw_attributes: dict | None = None
 
 
+class FetchIssueKind(str, Enum):
+    HTTP_ERROR = "http_error"          # transport failure (timeout, reset, DNS) after the first page
+    BAD_STATUS = "bad_status"          # non-200 response on a page after the first
+    RATE_LIMITED = "rate_limited"      # 429 / GitHub 403 rate-limit response
+    MALFORMED_PAGE = "malformed_page"  # 200 response whose body isn't the expected shape
+    PAGE_FAILED = "page_failed"        # a JSON-LD product page couldn't be fetched (5xx, transport error)
+    LIMIT_REACHED = "limit_reached"    # stopped at max_products_per_store / crawl budget before reaching the end
+
+
+@dataclass
+class FetchIssue:
+    kind: FetchIssueKind
+    detail: str
+    url: str | None = None
+
+    def to_dict(self) -> dict:
+        return {"kind": self.kind.value, "detail": self.detail, "url": self.url}
+
+
+@dataclass
+class FetchResult:
+    """
+    What a connector actually saw, including whether it saw *everything*.
+
+    `complete=True` is a claim that `products` is the source's entire
+    catalogue (within what the connector can discover), so anything not in
+    it may be treated as delisted. A connector must report `complete=False`
+    whenever it stopped early for any reason — a failed page, a rate limit,
+    or our own product/crawl limit — because the products it didn't reach
+    are unknown, not gone.
+
+    An empty list with `complete=True` means "the source answered and
+    listed nothing"; with `complete=False` it means "we couldn't tell".
+    Total failure (nothing could be fetched) is still signalled by raising
+    StoreUnavailable, as before.
+    """
+    products: list[NormalizedProduct]
+    complete: bool
+    errors: list[FetchIssue] = field(default_factory=list)
+    pages_fetched: int = 0
+    skipped_malformed: int = 0
+    # Where a resumed fetch would continue (e.g. {"next_page": 3}). Diagnostic
+    # only today; the durable job queue (P0.2) is what would act on it.
+    checkpoint: dict | None = None
+    stats: dict = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        # The invariant that keeps partial results from passing as successful ones.
+        if self.complete and self.errors:
+            raise ValueError("A FetchResult with errors cannot be complete")
+
+    def diagnostics(self) -> dict:
+        return {
+            "complete": self.complete,
+            "products_returned": len(self.products),
+            "pages_fetched": self.pages_fetched,
+            "skipped_malformed": self.skipped_malformed,
+            "errors": [e.to_dict() for e in self.errors],
+            "checkpoint": self.checkpoint,
+            **({"stats": self.stats} if self.stats else {}),
+        }
+
+    def summary(self) -> str:
+        if not self.errors:
+            return "complete"
+        return "; ".join(f"{e.kind.value}: {e.detail}" for e in self.errors[:3]) + (
+            f" (+{len(self.errors) - 3} more)" if len(self.errors) > 3 else ""
+        )
+
+
 class StoreUnavailable(Exception):
     """Raised when a store can't be reached or parsed at all. Callers must
     catch this per-store and continue — one dead store can never take down
@@ -89,7 +159,9 @@ class StoreConnector(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def fetch_products(self, *, limit: int) -> list[NormalizedProduct]:
-        """Full parse. Raises StoreUnavailable on total failure. Individual
-        bad products should be skipped (and logged), not raised."""
+    def fetch_products(self, *, limit: int) -> FetchResult:
+        """Full parse. Raises StoreUnavailable on total failure (nothing
+        fetched). Stopping early for any reason must return complete=False
+        with an explanatory FetchIssue; individual bad products are skipped
+        and counted in `skipped_malformed`, not raised."""
         raise NotImplementedError

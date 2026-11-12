@@ -1,0 +1,2 @@
+psutil==7.0.0
+# plus backend/requirements.txt (the benchmarks import the app)

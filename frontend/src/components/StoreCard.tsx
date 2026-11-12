@@ -76,7 +76,10 @@ export function StoreCard({ store, rotation, onRefresh, onRequestRemove }: Store
           <div className="relative">
             <button
               onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v); }}
-              className="absolute right-1.5 top-1.5 p-1 rounded-md text-white/90 hover:text-white hover:bg-black/15 cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity"
+              aria-label={`Actions for ${store.name}`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              className="absolute right-1.5 top-1.5 p-1 rounded-md text-white/90 hover:text-white hover:bg-black/15 cursor-pointer opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
             >
               <MoreVertical size={15} />
             </button>

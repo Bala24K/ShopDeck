@@ -11,25 +11,23 @@ See `docs/architecture.md` for a deeper look at the connector and search
 design; the original V1 roadmap this was built against covered scope,
 milestones, and UX details in more depth than reproduced here.
 
-## Status: Enterprise GenAI & R&D Engine (v2.0)
+## Status
 
-ShopDeck has been upgraded from a consumer catalogue curator into an **Enterprise R&D Engineering & GenAI Retrieval Platform**, adding document ingestion, pgvector-powered hybrid search, grounded RAG, async job tracking, RBAC security, and deterministic evaluation.
+What is implemented **and** covered by automated tests. Measured performance
+is in [`bench/README.md`](bench/README.md); nothing here is an estimate.
 
-See [`docs/genai_rnd_architecture.md`](file:///c:/TernaryAnnum/ShopDECK/shopdeck-v2/docs/genai_rnd_architecture.md) for full architectural deep-dive, diagrams, design rationale, and benchmarks.
-
-| Area | Status | Implementation Details |
+| Area | Status | Notes |
 |---|---|---|
-| **Document Ingestion** | **Working, tested** | Pluggable connector registry supporting TXT, Markdown, RST, and multi-page PDF (`pypdf`). Extracts text, metadata, page mapping, and character offsets. |
-| **Hybrid Search (pgvector)** | **Working, tested** | Combines PostgreSQL `ts_rank_cd` full-text search with `pgvector` cosine similarity (`<=>`) using Reciprocal Rank Fusion (RRF $k=60$) and metadata filtering. |
-| **Modular Embeddings** | **Working, tested** | Decoupled `BaseEmbeddingProvider` interface. Supports local deterministic hashing (256-dim), SentenceTransformers, OpenAI embeddings, and mock testing providers. |
-| **Grounded RAG (`/ask`)** | **Working, tested** | End-to-end question answering endpoint (`POST /ask`). Formats context evidence, enforces strict grounding, validates citations, and prevents hallucinated source citations. |
-| **Async Processing & Jobs** | **Working, tested** | Document parsing, chunking, and embedding run asynchronously in background jobs. Clients receive a `job_id` and poll `GET /jobs/{id}` for live progress (`0% → 100%`). |
-| **Security & RBAC** | **Working, tested** | JWT bearer auth, bcrypt password hashing, roles (`admin`, `researcher`, `user`). Retrieval permissions are enforced directly in SQL before context reaches the LLM. |
-| **Audit Logging** | **Working, tested** | Structured logging for ingestion, search, RAG, and auth into `audit_logs`. Sensitive credentials and proprietary body text are automatically sanitized and redacted. |
-| **LLM Reliability & Fallback** | **Working, tested** | Structured Pydantic validation, exponential backoff retries, and automatic failover from primary to fallback provider on timeout or upstream error. |
-| **Deterministic Evaluation** | **Working, tested** | Evaluation runner (`app/evaluation/evaluator.py`) measuring Recall@5 (100%), Precision@5 (40%), MRR (1.0), Grounding (100%), Latency (~11ms), and Failure Rate (0%). |
-| **Automated Test Suite** | **46 tests passing** | Comprehensive unit, integration, and regression tests across connectors, chunking, hybrid search, permissions, RAG, jobs, and endpoints. |
-| **Catalogue deck & UI** | **Working, tested** | Preserves all existing store connectors (Shopify, JSON-LD, GitHub), deck management, and interactive frontend with new GenAI / RAG drawer. |
+| **Crash-safe store refresh** | Tested | Fetch-completeness contract, refresh run ids, an empty-fetch check and shrink guard before any deactivation, single-transaction catalogue writes, DB-level claim with a fencing token. Failure-injection tests run on both write paths. |
+| **Durable job queue** | Tested | PostgreSQL queue claimed with `FOR UPDATE SKIP LOCKED`, separate worker process, leases with renewal and reclaim, exponential backoff with jitter, dead-letter state, manual retry, idempotency keys, worker heartbeats. At-least-once delivery with idempotent handlers. Includes a test that hard-kills a worker process mid-job. |
+| **Bulk ingestion** | Tested + benchmarked | `INSERT … ON CONFLICT` batches, content-hash skip of unchanged products, set-based variants/tags, transactional outbox for emails. Bulk and ORM paths are proven row-identical. |
+| **Outbound fetching** | Tested | SSRF guard (every redirect hop), per-host token-bucket rate limit and concurrency cap, retries for 429/5xx honouring `Retry-After`, bounded concurrent JSON-LD crawl. |
+| **Hybrid product search** | Tested + benchmarked | Generated `tsvector` + GIN, `pg_trgm`, pgvector HNSW, RRF fusion, all filters in SQL, no N+1 (asserted), keyset-paginated catalogue API. Index use checked with `EXPLAIN ANALYZE`. |
+| **Document ingestion / hybrid search / RAG** | Tested | TXT/MD/PDF connectors, chunking, RBAC enforced in SQL, grounded `/ask` with citation validation, mock-LLM fallback. Embedding model tracked per vector; dimension mismatches rejected up front. |
+| **Live operations UI** | Tested (Vitest + Playwright) | TanStack Query, SSE with reconnect/resume and a polling fallback, ingestion dashboard (jobs, retries, refresh history, throughput), virtualized 100k-row catalogue table with server-side sort/filter, accessible dialogs and keyboard navigation. |
+| **Observability** | Tested | JSON logs with request and job ids, `/livez` and `/readyz`, Prometheus metrics (HTTP and search latency, job outcomes and duration, queue depth and age, ingestion rate, DB pool). |
+| **Retrieval evaluation** | Implemented, small | `app/evaluation/` runs a deterministic harness over **3 documents and 4 queries** with the mock LLM. It is a regression check, not evidence of retrieval quality. |
+| **Test suite** | 194 backend · 16 Vitest · 5 Playwright, all passing | Database tests run only against an isolated, disposable PostgreSQL (see Tests). |
 
 ## v1.5 visual system
 
@@ -60,18 +58,27 @@ set, otherwise a deterministic pastel derived from its domain (see
 
 ```bash
 cd backend
-python3 -m venv venv && source venv/bin/activate
+python3 -m venv venv && source venv/bin/activate   # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
-# Postgres running locally, then:
-createdb shopdeck
-alembic upgrade head
-
+# PostgreSQL 16 with pgvector (or use `docker compose up db`), then:
+alembic upgrade head                 # verify DATABASE_URL first: it is the database that gets migrated
 uvicorn app.main:app --reload --port 8000
+python -m app.worker                 # separate terminal: store refreshes and document jobs run here
 ```
 
-Config lives in `backend/app/config.py` / a `.env` file (see `Settings` for
-all options — DB URL, deck size limit, email provider key, etc).
+Config lives in `backend/app/config.py` and an optional `backend/.env`
+(see `Settings` for every option). Settings that matter for deployment:
+- `DATABASE_URL`;
+- `APP_ENV` (anything other than `development` requires a strong
+  `JWT_SECRET_KEY`);
+- `CORS_ORIGINS`;
+- `AUTH_REQUIRED`;
+- `INGEST_WRITE_PATH`;
+- `ALLOW_PRIVATE_NETWORK_FETCH` (keep it `false` outside local dev).
+
+Admins can't self-register. Create one with
+`python -m app.security.create_admin you@example.com`.
 
 ### Frontend
 
@@ -84,21 +91,110 @@ npm run dev
 Opens on `http://localhost:5173`, talks to the backend at
 `http://127.0.0.1:8000` (set via `frontend/.env` → `VITE_API_BASE_URL`).
 
-### Or both at once
+### Or everything with Docker Compose
 
 ```bash
-docker compose up
+docker compose up --build
+# frontend http://localhost:8080 · API http://localhost:8000 · worker metrics http://127.0.0.1:9101/metrics
 ```
 
-(Untested in this environment, as noted above — flag any issues if you hit them.)
+Services:
+- `db` (pgvector);
+- `migrate` (one-shot `alembic upgrade head`; the other services wait for
+  it to succeed);
+- `backend`;
+- `worker`;
+- `frontend` (production build served by nginx).
+
+Every service has a healthcheck. Host ports can be changed with
+`BACKEND_PORT`, `FRONTEND_PORT`, `DB_PORT` and `WORKER_METRICS_PORT`. For a
+production-style run:
+
+```bash
+APP_ENV=production JWT_SECRET_KEY=$(python -c "import secrets;print(secrets.token_urlsafe(48))") docker compose up --build
+```
+
+### First run
+
+A fresh install starts with an **empty deck**: no stores, products or
+jobs. Click **Add Store** and paste a store URL. Supported sources:
+- a Shopify storefront (`/products.json`);
+- a site with schema.org Product JSON-LD;
+- a GitHub user, organization or repository URL.
+
+A URL that isn't a recognisable store is rejected in the dialog with the
+reason; it isn't saved and doesn't use one of the 8 deck slots. Product
+fetching happens in the **worker**, so it must be running (`docker compose`
+starts it).
+
+### Upgrading a pre-v2 database
+
+Migration `8fc555def9db` is published history and is kept exactly as
+released. It adds `users.role` as `NOT NULL` without a default, so on a
+database created **before** it that already has user rows,
+`alembic upgrade head` stops at that step. The forward migration
+`b5d1c3a8e2f0` adds the default for everyone after it. To get a pre-v2
+database past the step, run it once by hand:
+
+```bash
+alembic upgrade 957793f46b13:8fc555def9db --sql > step.sql
+# edit step.sql: "ADD COLUMN role VARCHAR(50) NOT NULL;"  ->  "ADD COLUMN role VARCHAR(50) NOT NULL DEFAULT 'user';"
+psql "$DATABASE_URL" -f step.sql     # postgresql:// form of the URL
+alembic upgrade head
+```
+
+`tests/test_migrations.py` exercises exactly this path. Databases already
+at `8fc555def9db` or later, and fresh installs, need nothing special.
 
 ### Tests
 
+Database tests run only against a disposable, isolated PostgreSQL. They
+never use `DATABASE_URL` or `backend/.env` (see `backend/tests/conftest.py`).
+
 ```bash
-cd backend
-source venv/bin/activate  # Or on Windows: venv\Scripts\activate
-pytest -v
+# 1. Start the throwaway test database (tmpfs, 127.0.0.1:55432, its own compose project)
+docker compose -f docker-compose.test.yml up -d --wait
+
+# 2. Point the tests at it explicitly
+export TEST_DATABASE_URL=postgresql+psycopg2://shopdeck_test:shopdeck_test@127.0.0.1:55432/shopdeck_test
+#   PowerShell: $env:TEST_DATABASE_URL = "postgresql+psycopg2://shopdeck_test:shopdeck_test@127.0.0.1:55432/shopdeck_test"
+
+# 3. Backend: unit, integration, migration, failure-injection and worker-crash tests
+cd backend && source venv/bin/activate
+pytest                    # everything; the schema is rebuilt from migrations each run
+pytest -m "not db"        # unit tests only, no database needed
+
+# 4. Frontend
+cd ../frontend
+npx tsc -p tsconfig.app.json --noEmit && npx oxlint
+npm test                  # Vitest + React Testing Library
+npx playwright install chromium
+npm run test:e2e          # Playwright: real API + worker + mock store, on the test database
+
+# Done: stopping the container discards all test data
+docker compose -f docker-compose.test.yml down
 ```
+
+Safety checks, applied before anything is created, migrated or truncated:
+- `TEST_DATABASE_URL` must name a database ending in `_test` on a local
+  host.
+- It must differ from the dev database URL.
+- The database must carry the comment `shopdeck-disposable-test-db`, which
+  the compose file's init script sets.
+
+Database tests error out, rather than skip, when `TEST_DATABASE_URL`
+isn't set. The e2e launcher and the benchmarks apply the same checks.
+
+On Windows, run `npm test` from a path whose drive letter is uppercase
+(`C:\...`). With `c:\...`, Node can load Vitest twice and every suite fails
+with "failed to find the current suite".
+
+### Benchmarks
+
+See [`bench/README.md`](bench/README.md) for methodology, hardware and
+the recorded results: ingestion throughput (ORM vs bulk at 1k/10k/100k),
+search latency and query plans at 10k/100k, concurrent HTTP search load,
+memory, and frontend rendering of a 100k-row table.
 
 ### Deterministic GenAI Evaluation Benchmark
 
@@ -169,43 +265,52 @@ keep, say, a Shopping Deck and a Developer Deck fully separate.
 
 ## Architecture notes
 
-- **Store connectors** (`backend/app/parsers/`): every platform-specific
-  connector reduces raw store data to one `NormalizedProduct` shape.
-  Search, ranking, and the API never know or care which platform a
-  product came from. Add a new store type by writing a new
-  `StoreConnector` subclass and registering it in `factory.py` — nothing
-  else needs to change.
-- **Reliability**: `store_service.refresh_store()` wraps every connector
-  call; a store that fails gets marked `degraded` or `failed` with a
-  human-readable reason, and keeps serving its last-known-good catalogue.
-  One dead store can never take down search or the rest of the deck.
-- **Search**: `backend/app/search/hybrid.py` combines Postgres full-text
-  keyword ranking with the (currently placeholder) semantic layer using a
-  tunable weight — see `Settings.keyword_weight` / `semantic_weight`.
-- **Async store refresh**: `POST /stores` returns immediately; the actual
-  parse runs as a FastAPI background task. The frontend polls
-  `GET /stores/{id}` so the Add Store modal shows real backend stage
-  transitions, not a fake progress animation.
-- **Single-user for now**: no auth flow yet (`app/services/current_user.py`
-  hands back one default user). The schema (a `users` table everything
-  else hangs off) is already shaped so real auth is additive later, not a
-  migration.
+See [`docs/architecture.md`](docs/architecture.md):
+- connector and fetch-completeness contract;
+- refresh transactions and concurrency;
+- the durable job queue and its delivery guarantees;
+- bulk ingestion;
+- hybrid search;
+- frontend live data flow;
+- observability and security.
 
-## Suggested next steps, in roadmap order
+## Known limitations
 
-1. Wire auto-refresh on frontend mount (closes the Milestone 17 gap above).
-2. Visual QA pass on the actual running UI — check the deck fan layout,
-   modal states, and mobile breakpoints for real.
-3. Get the JSON-LD connector some real integration test coverage against
-   a live non-Shopify store.
-4. Swap the semantic search placeholder for real sentence-transformer
-   embeddings once you're in an environment that can reach Hugging Face.
-5. Wire a real transactional email provider for alerts.
-6. Milestone 11 (reliability pass) and Milestone 12 (performance
-   measurement) from the roadmap — deliberately break things, then profile.
-7. If the multi-vertical direction (Shopping Deck / Game Deck / Research
-   Deck as separate decks) is one you want to pursue, that's the real next
-   structural step: a `Deck` entity between `User` and `Store`, letting
-   someone hold several named decks rather than one. Everything else
-   (connectors, normalization, search, saved items, alerts) already works
-   the same regardless of how many decks exist.
+- **Delivery is at-least-once, not exactly-once.** Handlers are idempotent,
+  so a re-run converges on the same state. A back-in-stock email can be
+  sent twice if a worker crashes between sending and recording completion.
+- **Checkpoint resume is not implemented.** A retried refresh re-fetches
+  from page 1.
+- **Fetching and writing are not streamed.** One transaction applies a
+  complete, validated fetch, so memory is bounded by
+  `max_products_per_store` rather than by a fetch→write queue.
+- **The rate limiter is per process.** Several workers each get their own
+  per-host budget.
+- **The semantic layer is weak.** The default embedder is a character
+  n-gram hashing vectorizer, which catches typos but not synonyms. Real
+  models plug in via `EMBEDDING_PROVIDER`; the vector columns are fixed at
+  256 dimensions.
+- **The retrieval evaluation is tiny.** It uses 3 documents and 4 queries.
+- **Large indexes are built inside migrations.** Building an index takes a
+  write lock; on a large production table you would build it with
+  `CREATE INDEX CONCURRENTLY` outside a transaction.
+
+## Remaining security issues
+
+- **Auth is off by default.** `AUTH_REQUIRED=false` keeps the single-user
+  development mode: unauthenticated requests act as the default user. Set
+  `AUTH_REQUIRED=true` for any shared deployment. The frontend has no login
+  screen yet.
+- **`researcher` is self-assignable** by default
+  (`SELF_REGISTRATION_ROLES=user,researcher`), and it grants access to
+  researcher-restricted documents. Narrow it to `user` for open
+  registration.
+- **DNS rebinding.** The SSRF guard resolves DNS separately from the HTTP
+  connection, so a rebinding attacker with a very short TTL could race it.
+  A full fix needs connect-time IP pinning.
+- **SSE tokens in the URL.** EventSource can't send headers, so the stream
+  accepts `?access_token=`. Tokens in URLs can end up in proxy logs; use
+  HTTPS and short-lived tokens.
+- **No rate limiting** on login, registration or search.
+- **Containers run as non-root, but secrets come from environment
+  variables.** There's no secret manager integration.

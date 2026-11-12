@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Link2, CheckCircle2, XCircle } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiRequestError } from "../api/client";
 import type { Store } from "../types";
+import { useDialog } from "../hooks/useDialog";
+import { useFallbackInterval } from "../context/LiveContext";
 import { Pinwheel } from "./mascot/Pinwheel";
 import { PaperBoat } from "./mascot/PaperBoat";
 
@@ -31,20 +34,37 @@ function stageIndexOf(status: Store["status"]): number {
   return i === -1 ? 0 : i;
 }
 
+const TERMINAL: Store["status"][] = ["ready", "degraded", "failed"];
+
 export function AddStoreModal({ onClose, onStoreAdded, onStoreUpdated }: AddStoreModalProps) {
   const [url, setUrl] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [store, setStore] = useState<Store | null>(null);
+  const [created, setCreated] = useState<Store | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const pollRef = useRef<number | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const reportedStatus = useRef<string | null>(null);
+  const queryClient = useQueryClient();
+  const panelRef = useDialog<HTMLDivElement>(onClose, !submitting);
+
+  // Progress comes from the shared stores cache, which the event stream keeps
+  // live; only while the stream is down does this fall back to polling.
+  const fallback = useFallbackInterval(1000);
+  const tracking = created !== null && !TERMINAL.includes(created.status);
+  const { data: stores } = useQuery({
+    queryKey: ["stores"],
+    queryFn: api.listStores,
+    enabled: created !== null,
+    refetchInterval: tracking ? fallback : false,
+  });
+  const store = (created && stores?.find((s) => s.id === created.id)) || created;
 
   useEffect(() => {
-    inputRef.current?.focus();
-    return () => {
-      if (pollRef.current) window.clearInterval(pollRef.current);
-    };
-  }, []);
+    if (!store || !created) return;
+    if (TERMINAL.includes(store.status) && reportedStatus.current !== store.status) {
+      reportedStatus.current = store.status;
+      setSubmitting(false);
+      if (store.status !== created.status || store !== created) onStoreUpdated(store);
+    }
+  }, [store, created, onStoreUpdated]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -56,30 +76,14 @@ export function AddStoreModal({ onClose, onStoreAdded, onStoreUpdated }: AddStor
     if (!/^https?:\/\//i.test(normalizedUrl)) normalizedUrl = `https://${normalizedUrl}`;
 
     try {
-      const created = await api.addStore(normalizedUrl);
-      setStore(created);
-      onStoreAdded(created);
-
-      if (created.status === "failed") {
+      const added = await api.addStore(normalizedUrl);
+      queryClient.setQueryData<Store[]>(["stores"], (prev) => (prev ? [...prev.filter((s) => s.id !== added.id), added] : [added]));
+      setCreated(added);
+      onStoreAdded(added);
+      if (added.status === "failed") {
+        reportedStatus.current = "failed";
         setSubmitting(false);
-        return;
       }
-
-      pollRef.current = window.setInterval(async () => {
-        try {
-          const stores = await api.listStores();
-          const updated = stores.find((s) => s.id === created.id);
-          if (!updated) return;
-          setStore(updated);
-          onStoreUpdated(updated);
-          if (updated.status === "ready" || updated.status === "degraded" || updated.status === "failed") {
-            if (pollRef.current) window.clearInterval(pollRef.current);
-            setSubmitting(false);
-          }
-        } catch {
-          // transient poll failure -- try again on the next tick
-        }
-      }, 550);
     } catch (err) {
       setSubmitting(false);
       setError(err instanceof ApiRequestError ? err.message : "Something went wrong adding this store");
@@ -101,6 +105,11 @@ export function AddStoreModal({ onClose, onStoreAdded, onStoreUpdated }: AddStor
         className="absolute inset-0 bg-[#382b4a]/35 backdrop-blur-sm"
       />
       <motion.div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-store-title"
+        tabIndex={-1}
         initial={{ opacity: 0, scale: 0.92, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.94, y: 10 }}
@@ -108,11 +117,11 @@ export function AddStoreModal({ onClose, onStoreAdded, onStoreUpdated }: AddStor
         className="relative w-full max-w-md bg-[var(--color-surface-raised)] border border-[var(--color-hairline)] rounded-[32px] shadow-soft-xl p-6 overflow-hidden"
       >
         <div className="flex items-center justify-between mb-5">
-          <h2 className="font-[family-name:var(--font-display)] font-semibold text-lg text-[var(--color-text-primary)]">
+          <h2 id="add-store-title" className="font-[family-name:var(--font-display)] font-semibold text-lg text-[var(--color-text-primary)]">
             Add a store to your deck
           </h2>
           {!submitting && (
-            <button onClick={onClose} className="p-1 rounded-full text-[var(--color-text-faint)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-sunken)] cursor-pointer">
+            <button onClick={onClose} aria-label="Close dialog" className="p-1 rounded-full text-[var(--color-text-faint)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-surface-sunken)] cursor-pointer">
               <X size={18} />
             </button>
           )}
@@ -120,11 +129,12 @@ export function AddStoreModal({ onClose, onStoreAdded, onStoreUpdated }: AddStor
 
         {!store && (
           <form onSubmit={handleSubmit}>
-            <label className="text-xs text-[var(--color-text-muted)] mb-1.5 block">Store URL</label>
+            <label htmlFor="add-store-url" className="text-xs text-[var(--color-text-muted)] mb-1.5 block">Store URL</label>
             <div className="relative flex items-center gap-2 bg-[var(--color-surface)] border-2 border-[var(--color-hairline)] rounded-2xl px-3.5 py-3 focus-within:border-[var(--color-primary)] transition-colors overflow-hidden">
               <Link2 size={15} className="text-[var(--color-text-faint)] shrink-0" />
               <input
-                ref={inputRef}
+                id="add-store-url"
+                data-autofocus
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 placeholder="https://example-store.com or github.com/org"
@@ -140,7 +150,7 @@ export function AddStoreModal({ onClose, onStoreAdded, onStoreUpdated }: AddStor
                 />
               )}
             </div>
-            {error && <p className="text-xs text-[var(--color-signal-coral)] mt-2">{error}</p>}
+            {error && <p role="alert" className="text-xs text-[var(--color-signal-coral)] mt-2">{error}</p>}
             <button
               type="submit"
               disabled={!url.trim() || submitting}
@@ -153,6 +163,7 @@ export function AddStoreModal({ onClose, onStoreAdded, onStoreUpdated }: AddStor
 
         {store && !isFailed && (
           <div>
+            <p className="sr-only" aria-live="polite">{isDone ? `${store.name} is ready` : `${currentLabel}`}</p>
             <div className="relative h-40 flex items-center justify-center">
               <Pinwheel size={92} spinning={!isDone} speedSeconds={isDone ? 999 : 1.1} />
               <AnimatePresence>

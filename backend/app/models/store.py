@@ -3,9 +3,9 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
-    Column, String, DateTime, Integer, Enum, ForeignKey, Text, UniqueConstraint,
+    Column, String, DateTime, Integer, Enum, ForeignKey, Text, UniqueConstraint, Boolean,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
 
 from app.database.session import Base
@@ -18,9 +18,9 @@ class StoreStatus(str, enum.Enum):
     PARSING = "parsing"        # fetching + normalizing raw store data
     NORMALIZING = "normalizing"  # raw data converted to NormalizedProduct, preparing to store
     INDEXING = "indexing"      # writing normalized products into Postgres
-    READY = "ready"            # successfully indexed at least once
-    DEGRADED = "degraded"      # was ready, latest refresh failed — stale data still served
-    FAILED = "failed"          # never successfully parsed
+    READY = "ready"            # latest refresh was a complete, committed success
+    DEGRADED = "degraded"      # has an active catalogue, but the latest refresh failed or was partial — data may be stale
+    FAILED = "failed"          # latest refresh failed and there is no active catalogue to serve
 
 
 class ConnectorType(str, enum.Enum):
@@ -66,6 +66,14 @@ class Store(Base):
 
     product_count = Column(Integer, nullable=False, default=0)
 
+    # Fencing token: the StoreRefresh.id currently allowed to write this
+    # store's catalogue, or NULL when no refresh holds the claim. Every
+    # status update and the catalogue transaction check it, so a refresh
+    # that was presumed dead and taken over can't overwrite the newer run.
+    # Deliberately not a foreign key (stores <-> store_refreshes would be
+    # circular and complicate cascading deletes).
+    current_refresh_id = Column(UUID(as_uuid=True), nullable=True)
+
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     last_refresh_started_at = Column(DateTime, nullable=True)
     last_refresh_succeeded_at = Column(DateTime, nullable=True)
@@ -76,9 +84,10 @@ class Store(Base):
 
 
 class RefreshResult(str, enum.Enum):
-    SUCCESS = "success"
-    PARTIAL = "partial"   # some products failed to parse but store still usable
-    FAILED = "failed"
+    SUCCESS = "success"   # complete fetch committed, delistings applied
+    PARTIAL = "partial"   # fetched products committed, but NO deactivation: fetch incomplete, empty, or shrink guard tripped
+    FAILED = "failed"     # nothing from this run was committed (or it was superseded / abandoned)
+    SKIPPED = "skipped"   # another refresh of the same store held the claim; this one did nothing
 
 
 class StoreRefresh(Base):
@@ -96,5 +105,14 @@ class StoreRefresh(Base):
     products_found = Column(Integer, nullable=True)
     products_updated = Column(Integer, nullable=True)
     error_message = Column(Text, nullable=True)
+
+    # Refresh-run bookkeeping. The row's own `id` is the run identity:
+    # products written by this run get Product.last_seen_run_id = id.
+    fetch_complete = Column(Boolean, nullable=True)
+    products_deactivated = Column(Integer, nullable=True)
+    diagnostics = Column(JSONB, nullable=True)  # FetchResult.diagnostics() + deactivation decision
+    # Job that started this run (NULL for direct calls). Lets a re-delivered job
+    # take over the store claim left behind by its own earlier, dead attempt.
+    job_id = Column(UUID(as_uuid=True), nullable=True)
 
     store = relationship("Store", back_populates="refreshes")

@@ -1,37 +1,40 @@
 """
 REST API endpoints for document ingestion, management, and status tracking.
+
+Asynchronous ingestion goes through the durable job queue: the uploaded
+bytes are stored with the job and processed by a worker process. The
+document only appears (already 'ready') when the job commits.
 """
 from __future__ import annotations
 
-import uuid
+import hashlib
 from typing import Any
 from uuid import UUID
 
 from fastapi import (
     APIRouter,
-    BackgroundTasks,
     Depends,
     File,
     Form,
+    Header,
     HTTPException,
-    Request,
     UploadFile,
     status,
 )
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.database.session import get_db
+from app.jobs import queue
 from app.models.document import Document
-from app.models.job import Job
 from app.models.user import User
 from app.security.auth import get_current_user_optional
 from app.services.audit_service import log_audit_event
-from app.services.document_service import (
-    ingest_document_synchronous,
-    process_document_job_in_background,
-)
+from app.services.document_service import ingest_document_synchronous
 
+settings = get_settings()
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 
@@ -44,77 +47,79 @@ class IngestTextRequest(BaseModel):
     sync: bool = False
 
 
+def _idempotency_key(user_id, client_key: str | None, *parts: bytes | str) -> str:
+    """Client-supplied Idempotency-Key wins; otherwise the content itself is
+    the key, so resubmitting the same upload while it is still queued or
+    running returns the existing job instead of ingesting it twice."""
+    if client_key:
+        return f"doc:{user_id}:client:{client_key[:128]}"
+    digest = hashlib.sha256()
+    for part in parts:
+        digest.update(part if isinstance(part, bytes) else part.encode("utf-8"))
+        digest.update(b"\x00")
+    return f"doc:{user_id}:sha256:{digest.hexdigest()}"
+
+
+def _enqueue_ingestion(db: Session, *, job_type: str, user: User, content: bytes, filename: str, title: str | None,
+                       roles: list[str], metadata: dict | None, client_key: str | None) -> dict:
+    job, created = queue.enqueue(
+        db, job_type=job_type, user_id=user.id,
+        payload={"filename": filename, "title": title, "allowed_roles": roles, "metadata": metadata},
+        payload_blob=content,
+        idempotency_key=_idempotency_key(user.id, client_key, content, filename, title or "", ",".join(roles)),
+    )
+    return {
+        "status": "pending",
+        "job_id": str(job.id),
+        "deduplicated": not created,
+        "message": "Accepted for asynchronous ingestion. Poll GET /jobs/{id} for progress.",
+    }
+
+
+async def _read_capped(file: UploadFile) -> bytes:
+    data = await file.read(settings.max_upload_bytes + 1)
+    if len(data) > settings.max_upload_bytes:
+        raise HTTPException(status_code=413, detail=f"File exceeds the {settings.max_upload_bytes} byte upload limit")
+    return data
+
+
 @router.post("/upload", status_code=status.HTTP_202_ACCEPTED)
 async def upload_document(
-    background_tasks: BackgroundTasks,
-    request: Request,
     file: UploadFile = File(...),
     title: str = Form(None),
     allowed_roles: str = Form("*"),  # Comma-separated or "*"
     sync: bool = Form(False),
+    idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_optional),
 ):
     """
-    Ingests a document (TXT, Markdown, PDF, etc.).
-    By default runs asynchronously via background worker, returning a Job ID for non-blocking polling.
+    Ingests a document (TXT, Markdown, PDF, etc.). By default it is queued for
+    a worker and a job id is returned. Blocking DB and parsing work runs in the
+    thread pool, never on the event loop.
     """
-    content_bytes = await file.read()
+    content_bytes = await _read_capped(file)
     filename = file.filename or "uploaded_document"
     doc_title = title or filename
-
-    roles_list = [r.strip() for r in allowed_roles.split(",") if r.strip()]
-    if not roles_list:
-        roles_list = ["*"]
+    roles_list = [r.strip() for r in allowed_roles.split(",") if r.strip()] or ["*"]
 
     if sync:
-        doc = ingest_document_synchronous(
-            db,
-            user_id=current_user.id,
-            filename=filename,
-            content_bytes=content_bytes,
-            title=doc_title,
-            allowed_roles=roles_list,
+        doc = await run_in_threadpool(
+            ingest_document_synchronous, db, user_id=current_user.id, filename=filename,
+            content_bytes=content_bytes, title=doc_title, allowed_roles=roles_list,
         )
-        return {
-            "status": "ready",
-            "document_id": str(doc.id),
-            "title": doc.title,
-            "chunks_count": len(doc.chunks),
-        }
+        return {"status": "ready", "document_id": str(doc.id), "title": doc.title, "chunks_count": len(doc.chunks)}
 
-    # Asynchronous job creation
-    job = Job(
-        user_id=current_user.id,
-        job_type="document_ingestion",
-        status="pending",
-        progress=0,
+    return await run_in_threadpool(
+        _enqueue_ingestion, db, job_type="document_ingestion", user=current_user, content=content_bytes,
+        filename=filename, title=doc_title, roles=roles_list, metadata=None, client_key=idempotency_key,
     )
-    db.add(job)
-    db.commit()
-    db.refresh(job)
-
-    background_tasks.add_task(
-        process_document_job_in_background,
-        job_id=job.id,
-        user_id=current_user.id,
-        filename=filename,
-        content_bytes=content_bytes,
-        title=doc_title,
-        allowed_roles=roles_list,
-    )
-
-    return {
-        "status": "pending",
-        "job_id": str(job.id),
-        "message": "Document accepted for asynchronous ingestion. Poll GET /jobs/{id} for progress.",
-    }
 
 
 @router.post("/ingest-text", status_code=status.HTTP_202_ACCEPTED)
 def ingest_raw_text(
     payload: IngestTextRequest,
-    background_tasks: BackgroundTasks,
+    idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_optional),
 ):
@@ -122,6 +127,8 @@ def ingest_raw_text(
     Accepts raw text or markdown payloads for programmatic ingestion.
     """
     content_bytes = payload.content.encode("utf-8")
+    if len(content_bytes) > settings.max_upload_bytes:
+        raise HTTPException(status_code=413, detail=f"Content exceeds the {settings.max_upload_bytes} byte limit")
     roles = payload.allowed_roles or ["*"]
 
     if payload.sync:
@@ -141,32 +148,10 @@ def ingest_raw_text(
             "chunks_count": len(doc.chunks),
         }
 
-    job = Job(
-        user_id=current_user.id,
-        job_type="text_ingestion",
-        status="pending",
-        progress=0,
+    return _enqueue_ingestion(
+        db, job_type="text_ingestion", user=current_user, content=content_bytes, filename=payload.filename,
+        title=payload.title, roles=roles, metadata=payload.metadata, client_key=idempotency_key,
     )
-    db.add(job)
-    db.commit()
-    db.refresh(job)
-
-    background_tasks.add_task(
-        process_document_job_in_background,
-        job_id=job.id,
-        user_id=current_user.id,
-        filename=payload.filename,
-        content_bytes=content_bytes,
-        title=payload.title,
-        allowed_roles=roles,
-        extra_metadata=payload.metadata,
-    )
-
-    return {
-        "status": "pending",
-        "job_id": str(job.id),
-        "message": "Text accepted for asynchronous ingestion.",
-    }
 
 
 @router.get("")

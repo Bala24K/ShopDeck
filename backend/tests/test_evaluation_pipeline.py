@@ -6,6 +6,8 @@ import pytest
 from app.database.session import SessionLocal
 from app.evaluation.evaluator import EvaluationRunner, generate_markdown_report
 
+pytestmark = pytest.mark.db  # isolated test DB only; see tests/conftest.py
+
 
 @pytest.fixture
 def db_session():

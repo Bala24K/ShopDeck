@@ -1,3 +1,12 @@
+# Full stack: PostgreSQL + pgvector, one-shot migrations, API, worker, production frontend.
+#
+#   docker compose up --build
+#   open http://localhost:8080   (API on http://localhost:8000)
+#   Ports are configurable: BACKEND_PORT, FRONTEND_PORT, DB_PORT, WORKER_METRICS_PORT.
+#
+# Production-style run (the API refuses to start with the default JWT secret
+# when APP_ENV is anything but "development"):
+#   APP_ENV=production JWT_SECRET_KEY=$(python -c "import secrets;print(secrets.token_urlsafe(48))") docker compose up --build
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -6,36 +15,76 @@ services:
       POSTGRES_PASSWORD: shopdeck
       POSTGRES_DB: shopdeck
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${DB_PORT:-5433}:5432"   # 5433 by default so it never collides with a local Postgres on 5432
     volumes:
       - shopdeck_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d shopdeck"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
 
-  backend:
+  migrate:
     build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment: &backend-env
+      DATABASE_URL: postgresql+psycopg2://postgres:shopdeck@db:5432/shopdeck
+      APP_ENV: ${APP_ENV:-development}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-shopdeck-enterprise-rnd-secret-key-2026}
+      FRONTEND_ORIGIN: http://localhost:${FRONTEND_PORT:-8080}
+      CORS_ORIGINS: http://localhost:${FRONTEND_PORT:-8080},http://127.0.0.1:${FRONTEND_PORT:-8080},http://localhost:5173
+      LOG_FORMAT: json
     depends_on:
       db:
         condition: service_healthy
-    environment:
-      DATABASE_URL: postgresql+psycopg2://postgres:shopdeck@db:5432/shopdeck
-      FRONTEND_ORIGIN: http://localhost:5173
+    restart: "no"
+
+  backend:
+    build: ./backend
+    environment: *backend-env
     ports:
-      - "8000:8000"
-    command: >
-      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+      - "${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3).status == 200 else 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  worker:
+    build: ./backend
+    command: ["python", "-m", "app.worker"]
+    environment:
+      <<: *backend-env
+      WORKER_METRICS_PORT: "9101"
+    ports:
+      - "127.0.0.1:${WORKER_METRICS_PORT:-9101}:9101"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.jobs.healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    # SIGTERM lets the current job finish; give it time before SIGKILL.
+    stop_grace_period: 60s
+    restart: unless-stopped
 
   frontend:
-    build: ./frontend
-    depends_on:
-      - backend
-    environment:
-      VITE_API_BASE_URL: http://localhost:8000
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: http://localhost:${BACKEND_PORT:-8000}
     ports:
-      - "5173:5173"
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   shopdeck_pgdata:

@@ -24,6 +24,10 @@ class OpenAIEmbeddingProvider(BaseEmbeddingProvider):
     def dimension(self) -> int:
         return self._dim
 
+    @property
+    def model_id(self) -> str:
+        return f"openai:{self.model}:{self._dim}"
+
     def embed_query(self, text: str) -> list[float]:
         return self.embed_documents([text])[0]
 
@@ -42,6 +46,10 @@ class OpenAIEmbeddingProvider(BaseEmbeddingProvider):
             "input": texts,
             "model": self.model,
         }
+        if self.model.startswith("text-embedding-3"):
+            # Without this the API returns its native size (1536 for -small),
+            # which does not fit the configured vector column.
+            payload["dimensions"] = self._dim
         with httpx.Client(timeout=settings.request_timeout_seconds) as client:
             resp = client.post(url, headers=headers, json=payload)
             resp.raise_for_status()
@@ -75,6 +83,10 @@ class SentenceTransformerEmbeddingProvider(BaseEmbeddingProvider):
         if self._model is None:
             return self._dim
         return self._dim
+
+    @property
+    def model_id(self) -> str:
+        return f"sentence-transformers:{self.model_name}:{self.dimension}"
 
     def embed_query(self, text: str) -> list[float]:
         self._load_model()

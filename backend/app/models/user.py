@@ -20,7 +20,7 @@ class User(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     email = Column(String(255), unique=True, nullable=False)
     hashed_password = Column(String(255), nullable=True)
-    role = Column(String(50), default="user", nullable=False)  # "admin", "researcher", "user"
+    role = Column(String(50), default="user", server_default="user", nullable=False)  # "admin", "researcher", "user"
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     stores = relationship("Store", back_populates="user", cascade="all, delete-orphan")

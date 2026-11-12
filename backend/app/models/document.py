@@ -62,6 +62,7 @@ class DocumentChunk(Base):
 
     # pgvector embedding for semantic retrieval
     embedding = Column(Vector(EMBEDDING_DIM), nullable=True)
+    embedding_model = Column(String(100), nullable=True)  # provider.model_id; NULL = legacy (pre-tracking)
 
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 

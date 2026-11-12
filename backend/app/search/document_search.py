@@ -12,7 +12,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.config import get_settings
 from app.models.document import Document, DocumentChunk
@@ -104,12 +104,10 @@ def search_documents_hybrid(
     # 2. Lexical query with RBAC security filtering
     lexical_sql = text(f"""
         SELECT c.id AS chunk_id,
-               ts_rank_cd(
-                   to_tsvector('english', coalesce(c.content, '') || ' ' || coalesce(d.title, '')),
-                   plainto_tsquery('english', :query)
-               ) AS lex_score
+               ts_rank_cd(c.search_tsv || d.title_tsv, q) AS lex_score
         FROM document_chunks c
-        JOIN documents d ON d.id = c.document_id
+        JOIN documents d ON d.id = c.document_id,
+             plainto_tsquery('english', :query) AS q
         WHERE d.status = 'ready'
           AND (
               d.user_id = :user_id 
@@ -119,7 +117,8 @@ def search_documents_hybrid(
           )
           {extra_doc_filters}
           AND (
-              to_tsvector('english', coalesce(c.content, '') || ' ' || coalesce(d.title, '')) @@ plainto_tsquery('english', :query)
+              c.search_tsv @@ q
+              OR d.title_tsv @@ q
               OR c.content ILIKE :ilike_query
               OR d.title ILIKE :ilike_query
           )
@@ -140,6 +139,10 @@ def search_documents_hybrid(
     # 3. Vector query with pgvector cosine distance <=>
     vector_params = dict(sql_params)
     vector_params["vec"] = vec_str
+    vector_params["model"] = embedding_provider.model_id
+    # Keep scanning the HNSW index until enough rows pass the RBAC/metadata
+    # filters (pgvector >= 0.8) rather than silently returning fewer.
+    db.execute(text("SET LOCAL hnsw.iterative_scan = 'relaxed_order'"))
 
     vector_sql = text(f"""
         SELECT c.id AS chunk_id,
@@ -148,6 +151,7 @@ def search_documents_hybrid(
         JOIN documents d ON d.id = c.document_id
         WHERE d.status = 'ready'
           AND c.embedding IS NOT NULL
+          AND (c.embedding_model = :model OR c.embedding_model IS NULL)  -- NULL: legacy rows from before model tracking
           AND (
               d.user_id = :user_id 
               OR :user_role = ANY(d.allowed_roles) 
@@ -178,7 +182,7 @@ def search_documents_hybrid(
     # Load chunk and document entities
     chunks = (
         db.query(DocumentChunk)
-        .join(Document, Document.id == DocumentChunk.document_id)
+        .options(joinedload(DocumentChunk.document))  # one query, no per-chunk document load
         .filter(DocumentChunk.id.in_(list(all_candidate_ids)))
         .all()
     )

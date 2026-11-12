@@ -23,15 +23,26 @@ import httpx
 
 from app.parsers.base import (
     StoreConnector, NormalizedProduct, ParsedAvailability,
-    ConnectionCheckResult, StoreUnavailable,
+    ConnectionCheckResult, StoreUnavailable, FetchResult, FetchIssue, FetchIssueKind,
 )
+
+from app.parsers.http import HttpFetcher
 
 API_BASE = "https://api.github.com"
 PER_PAGE = 100
 
 
+GITHUB_HOSTS = {"github.com", "www.github.com"}
+
+
 def _parse_owner_and_repo(store_url: str) -> tuple[str, str | None]:
-    path_parts = [p for p in urlparse(store_url).path.split("/") if p]
+    parsed = urlparse(store_url)
+    # Only github.com URLs are GitHub sources. Without this, detection (which
+    # tries every connector) treated ANY URL's first path segment as a GitHub
+    # username, e.g. http://169.254.169.254/latest/... became user "latest".
+    if (parsed.hostname or "").lower() not in GITHUB_HOSTS:
+        raise ValueError("Not a github.com URL")
+    path_parts = [p for p in parsed.path.split("/") if p]
     if not path_parts:
         raise ValueError("Not a valid GitHub profile or repo URL")
     owner = path_parts[0]
@@ -40,16 +51,13 @@ def _parse_owner_and_repo(store_url: str) -> tuple[str, str | None]:
 
 
 class GitHubConnector(StoreConnector):
-    def _client(self) -> httpx.Client:
-        return httpx.Client(
-            timeout=self.timeout,
-            headers={
+    def _client(self) -> HttpFetcher:
+        # SSRF guard, per-host rate limit/concurrency and transient-error retries: see parsers/http.py
+        return HttpFetcher(timeout=self.timeout, headers={
                 "User-Agent": self.user_agent,
                 "Accept": "application/vnd.github+json",
                 "X-GitHub-Api-Version": "2022-11-28",
-            },
-            follow_redirects=True,
-        )
+            })
 
     def check(self) -> ConnectionCheckResult:
         try:
@@ -82,65 +90,139 @@ class GitHubConnector(StoreConnector):
         except httpx.HTTPError as exc:
             return ConnectionCheckResult(ok=False, detail=str(exc))
 
-    def fetch_products(self, *, limit: int) -> list[NormalizedProduct]:
+    def fetch_products(self, *, limit: int) -> FetchResult:
+        """
+        Same completeness rule as Shopify: complete only once the end of the
+        repo listing was observed. A rate limit (or any failure) after page 1
+        returns what was fetched with complete=False — previously it was
+        returned as if it were the whole listing, which got the unfetched
+        repos deactivated. Failures before any repo is fetched raise
+        StoreUnavailable.
+        """
         owner, repo = _parse_owner_and_repo(self.store_url)
 
-        try:
-            with self._client() as client:
-                if repo:
-                    resp = client.get(f"{API_BASE}/repos/{owner}/{repo}")
-                    rate_limit_error = _rate_limit_error(resp)
-                    if rate_limit_error:
-                        raise StoreUnavailable(rate_limit_error)
-                    if resp.status_code != 200:
-                        raise StoreUnavailable(f"GitHub API returned {resp.status_code} for {owner}/{repo}")
-                    normalized = _safe_normalize(resp.json())
-                    return [normalized] if normalized else []
+        with self._client() as client:
+            if repo:
+                return self._fetch_single_repo(client, owner, repo)
 
-                # Owner mode: is this a user or an organization? Each has
-                # its own repo-listing endpoint.
+            # Owner mode: is this a user or an organization? Each has
+            # its own repo-listing endpoint.
+            try:
                 owner_resp = client.get(f"{API_BASE}/users/{owner}")
-                rate_limit_error = _rate_limit_error(owner_resp)
-                if rate_limit_error:
-                    raise StoreUnavailable(rate_limit_error)
-                if owner_resp.status_code != 200:
-                    raise StoreUnavailable(f"GitHub API returned {owner_resp.status_code} for user '{owner}'")
+            except httpx.HTTPError as exc:
+                raise StoreUnavailable(str(exc)) from exc
+            rate_limit_error = _rate_limit_error(owner_resp)
+            if rate_limit_error:
+                raise StoreUnavailable(rate_limit_error)
+            if owner_resp.status_code != 200:
+                raise StoreUnavailable(f"GitHub API returned {owner_resp.status_code} for user '{owner}'")
+            try:
                 is_org = owner_resp.json().get("type") == "Organization"
-                list_path = f"/orgs/{owner}/repos" if is_org else f"/users/{owner}/repos"
+            except (ValueError, AttributeError) as exc:
+                raise StoreUnavailable(f"Unrecognizable GitHub user payload: {exc}") from exc
+            list_url = f"{API_BASE}{f'/orgs/{owner}/repos' if is_org else f'/users/{owner}/repos'}"
 
-                results: list[NormalizedProduct] = []
-                page = 1
-                while len(results) < limit:
-                    resp = client.get(
-                        f"{API_BASE}{list_path}",
-                        params={"per_page": PER_PAGE, "page": page, "sort": "updated", "type": "public"},
-                    )
-                    rate_limit_error = _rate_limit_error(resp)
-                    if rate_limit_error:
-                        if not results:
-                            raise StoreUnavailable(rate_limit_error)
-                        break  # got some data already this refresh — treat as partial rather than failing outright
-                    if resp.status_code != 200:
-                        if page == 1:
-                            raise StoreUnavailable(f"GitHub API returned {resp.status_code}")
-                        break
+            results: list[NormalizedProduct] = []
+            errors: list[FetchIssue] = []
+            skipped = 0
+            pages_fetched = 0
+            reached_end = False
+            page = 1
+            max_pages = limit // PER_PAGE + 5
 
+            while True:
+                if page > max_pages:
+                    errors.append(FetchIssue(FetchIssueKind.LIMIT_REACHED, f"stopped after {max_pages} pages without reaching the end", list_url))
+                    break
+                try:
+                    resp = client.get(list_url, params={"per_page": PER_PAGE, "page": page, "sort": "updated", "type": "public"})
+                except httpx.HTTPError as exc:
+                    if page == 1:
+                        raise StoreUnavailable(str(exc)) from exc
+                    errors.append(FetchIssue(FetchIssueKind.HTTP_ERROR, f"page {page}: {exc}", list_url))
+                    break
+
+                rate_limit_error = _rate_limit_error(resp)
+                if rate_limit_error:
+                    if page == 1:
+                        raise StoreUnavailable(rate_limit_error)
+                    errors.append(FetchIssue(FetchIssueKind.RATE_LIMITED, f"page {page}: {rate_limit_error}", list_url))
+                    break
+                if resp.status_code != 200:
+                    if page == 1:
+                        raise StoreUnavailable(f"GitHub API returned {resp.status_code}")
+                    errors.append(FetchIssue(FetchIssueKind.BAD_STATUS, f"page {page} returned {resp.status_code}", list_url))
+                    break
+
+                try:
                     repos = resp.json()
-                    if not repos:
-                        break
-                    for raw in repos:
-                        normalized = _safe_normalize(raw)
-                        if normalized:
-                            results.append(normalized)
-                        if len(results) >= limit:
-                            break
-                    if len(repos) < PER_PAGE:
-                        break
-                    page += 1
+                    if not isinstance(repos, list):
+                        raise TypeError("repo listing is not a list")
+                except (ValueError, TypeError) as exc:
+                    if page == 1:
+                        raise StoreUnavailable(f"Unrecognizable GitHub repo listing: {exc}") from exc
+                    errors.append(FetchIssue(FetchIssueKind.MALFORMED_PAGE, f"page {page}: {exc}", list_url))
+                    break
 
-                return results
+                pages_fetched += 1
+                if not repos:
+                    reached_end = True
+                    break
+
+                consumed_all = True
+                for raw in repos:
+                    if len(results) >= limit:
+                        consumed_all = False
+                        break
+                    normalized = _safe_normalize(raw)
+                    if normalized is None:
+                        skipped += 1
+                    else:
+                        results.append(normalized)
+
+                if consumed_all and len(repos) < PER_PAGE:
+                    reached_end = True
+                    break
+                if len(results) >= limit:
+                    errors.append(FetchIssue(
+                        FetchIssueKind.LIMIT_REACHED,
+                        f"reached max_products_per_store={limit} before the end of the listing", list_url,
+                    ))
+                    break
+                page += 1
+
+        complete = reached_end and not errors
+        return FetchResult(
+            products=results,
+            complete=complete,
+            errors=errors,
+            pages_fetched=pages_fetched,
+            skipped_malformed=skipped,
+            checkpoint=None if complete else {"next_page": page},
+        )
+
+    def _fetch_single_repo(self, client: httpx.Client, owner: str, repo: str) -> FetchResult:
+        url = f"{API_BASE}/repos/{owner}/{repo}"
+        try:
+            resp = client.get(url)
         except httpx.HTTPError as exc:
             raise StoreUnavailable(str(exc)) from exc
+        rate_limit_error = _rate_limit_error(resp)
+        if rate_limit_error:
+            raise StoreUnavailable(rate_limit_error)
+        if resp.status_code != 200:
+            raise StoreUnavailable(f"GitHub API returned {resp.status_code} for {owner}/{repo}")
+        try:
+            normalized = _safe_normalize(resp.json())
+        except ValueError:
+            normalized = None
+        if normalized is None:
+            # Not "the repo has no products": we couldn't read it.
+            return FetchResult(
+                products=[], complete=False, pages_fetched=1, skipped_malformed=1,
+                errors=[FetchIssue(FetchIssueKind.MALFORMED_PAGE, "repository payload could not be normalized", url)],
+            )
+        return FetchResult(products=[normalized], complete=True, pages_fetched=1)
 
 
 def _rate_limit_error(resp: httpx.Response) -> str | None:

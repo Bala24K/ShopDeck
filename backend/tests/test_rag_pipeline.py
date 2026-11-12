@@ -11,6 +11,8 @@ from app.rag.llm.mock_llm import MockLLMProvider
 from app.rag.schemas import RAGQueryRequest, EvidenceSnippet
 from app.services.document_service import ingest_document_synchronous
 
+pytestmark = pytest.mark.db  # isolated test DB only; see tests/conftest.py
+
 
 @pytest.fixture
 def db_session():

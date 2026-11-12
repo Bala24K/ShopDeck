@@ -23,6 +23,50 @@ class Settings(BaseSettings):
     request_user_agent: str = "ShopDeckBot/0.1 (+personal catalogue tool; respects robots.txt)"
     max_products_per_store: int = 500
 
+    # Store refresh safety (see docs/architecture.md, "Refresh reliability").
+    #
+    # Shrink guard: a *complete* fetch that would deactivate more than this
+    # fraction of a store's currently-active products is not applied; the
+    # run is recorded as PARTIAL and the old catalogue stays active. Between
+    # refreshes that are hours apart, ordinary catalogue churn removes a
+    # small share of products; losing more than half in one go is far more
+    # often a broken fetch (storefront redesign, geo/bot block page,
+    # pagination change) than a real clear-out. 0.5 is a deliberately
+    # conservative starting point, not a measured constant; 1.0 disables it.
+    refresh_shrink_guard_ratio: float = 0.5
+    # Catalogues smaller than this are exempt: going from 4 products to 1 is
+    # plausible for a tiny store and a ratio is meaningless at that size.
+    refresh_shrink_guard_min_products: int = 10
+    # A refresh that has held the store's claim longer than this is presumed
+    # dead (process crash, killed thread) and may be taken over. Must exceed
+    # the longest legitimate refresh: the JSON-LD crawl alone can take up to
+    # 300 pages x request_timeout_seconds (~50 min worst case). A stale
+    # holder that wakes up later is fenced out at write time anyway.
+    refresh_claim_timeout_minutes: int = 60
+
+    # Durable job queue (app/jobs/). Delivery is at-least-once.
+    job_lease_seconds: int = 60          # a worker must renew its lease within this window
+    job_default_max_attempts: int = 5
+    job_backoff_base_seconds: float = 5.0  # retry n waits ~base * 2**(n-1), with jitter
+    job_backoff_cap_seconds: float = 600.0
+    worker_poll_interval_seconds: float = 1.0
+    worker_heartbeat_seconds: float = 5.0
+    max_upload_bytes: int = 20 * 1024 * 1024
+
+    # Outbound fetching (app/parsers/http.py)
+    allow_private_network_fetch: bool = False  # SSRF guard off: tests / local dev stores only
+    http_max_retries: int = 2                  # retries for 429 / 502-504 / transport errors
+    http_retry_base_seconds: float = 0.5
+    http_retry_max_sleep_seconds: float = 30.0  # a longer Retry-After is reported, not slept through
+    http_rate_limit_per_host: float = 5.0       # requests/second, token bucket per host (per process)
+    http_rate_limit_burst: int = 10
+    http_max_concurrency_per_host: int = 4
+    jsonld_crawl_concurrency: int = 4
+
+    # Ingestion write path: "bulk" (set-based, default) or "orm" (original row-by-row; benchmark baseline)
+    ingest_write_path: str = "bulk"
+    ingest_batch_size: int = 500
+
     # Email (transactional provider e.g. Resend/Postmark/SES). Left blank in
     # dev — alerts are still recorded, just not actually sent, until this is
     # configured.
@@ -35,6 +79,10 @@ class Settings(BaseSettings):
     embedding_provider: str = "hash"  # "hash", "sentence_transformers", "openai"
     embedding_dimension: int = 256
     hybrid_rrf_k: int = 60
+    # Products found ONLY by vector similarity must reach this cosine similarity.
+    # A heuristic for the hashing embedder (not a tuned value): it keeps nonsense
+    # queries from returning arbitrary nearest neighbours.
+    product_semantic_min_similarity: float = 0.35
 
     # Ingestion & Chunking
     chunk_size: int = 500
@@ -48,7 +96,18 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     gemini_api_key: str = ""
 
+    # Deployment
+    # "development" allows the built-in JWT secret; anything else requires a
+    # real one (see app/security/startup.py).
+    app_env: str = "development"
+    # Comma-separated list of allowed browser origins (no wildcard).
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080"
+
     # Security & Auth
+    # Roles a user may pick when self-registering. "admin" can never be
+    # self-assigned, whatever this says; admins are created with
+    # `python -m app.security.create_admin`.
+    self_registration_roles: str = "user,researcher"
     jwt_secret_key: str = "shopdeck-enterprise-rnd-secret-key-2026"
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 1440

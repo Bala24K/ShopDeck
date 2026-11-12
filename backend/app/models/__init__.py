@@ -4,7 +4,7 @@ from app.models.product import Product, ProductVariant, Tag, Availability, produ
 from app.models.engagement import SavedProduct, Alert, AlertCondition
 from app.models.document import Document, DocumentChunk
 from app.models.audit import AuditLog
-from app.models.job import Job
+from app.models.job import Job, JobStatus, WorkerHeartbeat
 
 __all__ = [
     "User",
@@ -13,5 +13,5 @@ __all__ = [
     "SavedProduct", "Alert", "AlertCondition",
     "Document", "DocumentChunk",
     "AuditLog",
-    "Job",
+    "Job", "JobStatus", "WorkerHeartbeat",
 ]

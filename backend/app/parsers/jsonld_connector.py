@@ -24,8 +24,9 @@ from bs4 import BeautifulSoup
 
 from app.parsers.base import (
     StoreConnector, NormalizedProduct, NormalizedVariant, ParsedAvailability,
-    ConnectionCheckResult, StoreUnavailable,
+    ConnectionCheckResult, StoreUnavailable, FetchResult, FetchIssue, FetchIssueKind,
 )
+from app.parsers.http import HttpFetcher
 from app.parsers.identity import extract_identity
 
 PRODUCT_LINK_PATTERN = re.compile(r"/(product|products|shop|item)/", re.IGNORECASE)
@@ -33,12 +34,9 @@ MAX_PAGES_TO_CRAWL = 300
 
 
 class JsonLdConnector(StoreConnector):
-    def _client(self) -> httpx.Client:
-        return httpx.Client(
-            timeout=self.timeout,
-            headers={"User-Agent": self.user_agent, "Accept": "text/html"},
-            follow_redirects=True,
-        )
+    def _client(self) -> HttpFetcher:
+        # SSRF guard, per-host rate limit/concurrency and transient-error retries: see parsers/http.py
+        return HttpFetcher(timeout=self.timeout, headers={"User-Agent": self.user_agent, "Accept": "text/html"})
 
     def check(self) -> ConnectionCheckResult:
         try:
@@ -62,7 +60,22 @@ class JsonLdConnector(StoreConnector):
         except httpx.HTTPError as exc:
             return ConnectionCheckResult(ok=False, detail=str(exc))
 
-    def fetch_products(self, *, limit: int) -> list[NormalizedProduct]:
+    def fetch_products(self, *, limit: int) -> FetchResult:
+        """
+        One bad page still never aborts the crawl, but it is no longer
+        invisible: any product page that fails (transport error, 429, 5xx,
+        other non-200) makes the result incomplete, because the products on
+        it are unknown rather than gone. 404/410 is the exception — the
+        store is telling us that page no longer exists, which is exactly a
+        delisting — and is counted in stats instead. Running out of crawl
+        budget or hitting `limit` with links left unvisited is also
+        incomplete.
+
+        Inherent limitation: "complete" means complete relative to the
+        product links discoverable from the start page. A start page that
+        only links a subset of the catalogue can still look complete; the
+        refresh's shrink guard is the backstop for that.
+        """
         try:
             with self._client() as client:
                 resp = client.get(self.store_url)
@@ -72,24 +85,107 @@ class JsonLdConnector(StoreConnector):
 
                 results: list[NormalizedProduct] = list(_extract_products_from_html(soup))
                 links = _find_product_links(soup, self.store_url)
+                errors: list[FetchIssue] = []
+                pages_fetched = 1
+                pages_missing = 0
 
-                visited = {self.store_url}
-                for link in links[:MAX_PAGES_TO_CRAWL]:
-                    if len(results) >= limit or link in visited:
+                if len(links) > MAX_PAGES_TO_CRAWL:
+                    errors.append(FetchIssue(
+                        FetchIssueKind.LIMIT_REACHED,
+                        f"{len(links) - MAX_PAGES_TO_CRAWL} product links beyond the {MAX_PAGES_TO_CRAWL}-page crawl budget were not visited",
+                        self.store_url,
+                    ))
+
+                crawl = [link for link in links[:MAX_PAGES_TO_CRAWL] if link != self.store_url]
+                outcomes, unvisited = _crawl_pages(client, crawl, limit=limit - len(results))
+                # Merge in link order (not completion order) so results are deterministic.
+                for link in crawl:
+                    outcome = outcomes.get(link)
+                    if outcome is None:
                         continue
-                    visited.add(link)
-                    try:
-                        page = client.get(link)
-                        if page.status_code != 200:
-                            continue
-                        page_soup = BeautifulSoup(page.text, "lxml")
-                        results.extend(_extract_products_from_html(page_soup))
-                    except httpx.HTTPError:
-                        continue  # one bad page never aborts the crawl
+                    kind, value = outcome
+                    if kind == "products":
+                        pages_fetched += 1
+                        results.extend(value)
+                    elif kind == "missing":
+                        pages_missing += 1
+                    else:
+                        errors.append(value)
+                if unvisited:
+                    errors.append(FetchIssue(
+                        FetchIssueKind.LIMIT_REACHED,
+                        f"reached max_products_per_store={limit} with {unvisited} product pages unvisited",
+                        self.store_url,
+                    ))
 
-                return results[:limit]
+                if len(results) > limit and not any(e.kind == FetchIssueKind.LIMIT_REACHED for e in errors):
+                    errors.append(FetchIssue(
+                        FetchIssueKind.LIMIT_REACHED,
+                        f"found {len(results)} products, kept the first {limit}", self.store_url,
+                    ))
+
+                return FetchResult(
+                    products=results[:limit],
+                    complete=not errors,
+                    errors=errors,
+                    pages_fetched=pages_fetched,
+                    stats={"product_links_found": len(links), "pages_missing": pages_missing},
+                )
         except httpx.HTTPError as exc:
+            # Only the start-page request can get here; product-page errors are caught above.
             raise StoreUnavailable(str(exc)) from exc
+
+
+def _fetch_page(client, link: str):
+    """Runs in a crawl worker thread: fetch + parse one product page."""
+    try:
+        page = client.get(link)
+    except httpx.HTTPError as exc:
+        return "error", FetchIssue(FetchIssueKind.PAGE_FAILED, str(exc), link)
+    if page.status_code in (404, 410):
+        return "missing", None
+    if page.status_code != 200:
+        kind = FetchIssueKind.RATE_LIMITED if page.status_code == 429 else FetchIssueKind.PAGE_FAILED
+        return "error", FetchIssue(kind, f"returned {page.status_code}", link)
+    return "products", _extract_products_from_html(BeautifulSoup(page.text, "lxml"))
+
+
+def _crawl_pages(client, links: list[str], *, limit: int) -> tuple[dict, int]:
+    """
+    Bounded concurrent crawl. At most `jsonld_crawl_concurrency` requests are
+    in flight (the shared HttpFetcher additionally enforces the per-host rate
+    limit and concurrency cap), and submissions stop once enough products have
+    been collected — so a slow parser/consumer naturally throttles fetching
+    instead of an unbounded backlog of pages piling up in memory.
+    Returns ({link: outcome}, number_of_links_not_visited).
+    """
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+
+    from app.config import get_settings
+
+    workers = max(1, get_settings().jsonld_crawl_concurrency)
+    outcomes: dict[str, tuple] = {}
+    collected = 0
+    pending = iter(links)
+    submitted = 0
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="jsonld-crawl") as pool:
+        in_flight: dict = {}
+        while True:
+            while len(in_flight) < workers and collected < limit:
+                link = next(pending, None)
+                if link is None:
+                    break
+                in_flight[pool.submit(_fetch_page, client, link)] = link
+                submitted += 1
+            if not in_flight:
+                break
+            done, _ = wait(in_flight, return_when=FIRST_COMPLETED)
+            for future in done:
+                link = in_flight.pop(future)
+                outcomes[link] = future.result()
+                if outcomes[link][0] == "products":
+                    collected += len(outcomes[link][1])
+    return outcomes, len(links) - submitted
 
 
 def _find_product_links(soup: BeautifulSoup, base_url: str) -> list[str]:

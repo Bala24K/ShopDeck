@@ -23,6 +23,10 @@ class MockEmbeddingProvider(BaseEmbeddingProvider):
     def dimension(self) -> int:
         return self._dim
 
+    @property
+    def model_id(self) -> str:
+        return f"mock-sha256-{self._dim}"
+
     def _hash_to_vec(self, text: str) -> list[float]:
         if self.should_fail:
             raise RuntimeError("Simulated embedding provider failure")

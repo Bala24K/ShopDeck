@@ -18,6 +18,12 @@ class BaseEmbeddingProvider(ABC):
         """Embedding vector dimension."""
         raise NotImplementedError
 
+    @property
+    def model_id(self) -> str:
+        """Identifies the vector space (model + dimension). Stored with every
+        vector so vectors from different models are never compared."""
+        return f"{type(self).__name__}:{self.dimension}"
+
     @abstractmethod
     def embed_query(self, text: str) -> list[float]:
         """Generates embedding for a search query string."""

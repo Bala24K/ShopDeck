@@ -30,6 +30,10 @@ import numpy as np
 from sklearn.feature_extraction.text import HashingVectorizer
 
 EMBEDDING_DIM = 256
+# Identifies the vector space. Stored next to every product embedding so a
+# model change can be detected (vectors from different models are not
+# comparable) and so the ingestion content hash changes with the model.
+EMBEDDING_MODEL = "hashing-char_wb-3to5-256-v1"
 
 _vectorizer = HashingVectorizer(
     n_features=EMBEDDING_DIM,
@@ -45,6 +49,14 @@ def embed_text(text: str) -> list[float]:
         return [0.0] * EMBEDDING_DIM
     vec = _vectorizer.transform([text])
     return vec.toarray()[0].tolist()
+
+
+def embed_texts(texts: list[str]) -> list[list[float]]:
+    """Batch form of embed_text: one vectorizer call for the whole batch."""
+    if not texts:
+        return []
+    cleaned = [t if t and t.strip() else " " for t in texts]
+    return _vectorizer.transform(cleaned).toarray().tolist()
 
 
 def cosine_similarity(a: list[float], b: list[float]) -> float:

@@ -93,3 +93,102 @@ export interface Alert {
 export interface ApiError {
   detail: string;
 }
+
+// ---------------------------------------------------------------- jobs / operations
+
+export type JobStatus = "pending" | "processing" | "completed" | "failed" | "dead";
+
+export interface Job {
+  id: string;
+  job_type: string;
+  status: JobStatus;
+  progress: number;
+  resource_id: string | null;
+  result: Record<string, unknown> | null;
+  error: string | null;
+  last_error: string | null;
+  attempts: number;
+  max_attempts: number;
+  run_after: string | null;
+  locked_by: string | null;
+  lease_expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  duration_seconds: number | null;
+}
+
+export interface JobPage {
+  items: Job[];
+  next_cursor: string | null;
+}
+
+export interface WorkerInfo {
+  worker_id: string;
+  hostname: string;
+  pid: number;
+  alive: boolean;
+  last_seen_at: string;
+  current_job_id: string | null;
+  jobs_processed: number;
+  jobs_failed: number;
+}
+
+export interface QueueStatus {
+  counts: Record<JobStatus, number>;
+  oldest_due_pending_age_seconds: number;
+  expired_leases?: number;
+  workers_alive: number;
+  workers?: WorkerInfo[];
+}
+
+export interface RefreshRun {
+  id: string;
+  store_id: string;
+  job_id: string | null;
+  started_at: string;
+  finished_at: string | null;
+  result: "success" | "partial" | "failed" | "skipped" | null;
+  fetch_complete: boolean | null;
+  products_found: number | null;
+  products_updated: number | null;
+  products_deactivated: number | null;
+  error_message: string | null;
+  diagnostics: Record<string, unknown> | null;
+}
+
+// ---------------------------------------------------------------- catalogue table
+
+export interface CatalogueRow {
+  id: string;
+  store_id: string;
+  store_name: string;
+  name: string;
+  brand: string | null;
+  price: number | null;
+  currency: string | null;
+  availability: "in_stock" | "out_of_stock" | "unknown";
+  is_active: boolean;
+  image: string | null;
+  original_url: string;
+  last_updated: string;
+}
+
+export interface CataloguePage {
+  items: CatalogueRow[];
+  next_cursor: string | null;
+  total: number | null;
+}
+
+export type CatalogueSort = "name" | "price" | "updated";
+
+export interface CatalogueQuery {
+  q?: string;
+  storeId?: string;
+  availability?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  sort: CatalogueSort;
+  order: "asc" | "desc";
+}
