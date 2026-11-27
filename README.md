@@ -181,22 +181,20 @@ starts it).
 
 ### Upgrading a pre-v2 database
 
-Migration `8fc555def9db` is published history and is kept exactly as
-released. It adds `users.role` as `NOT NULL` without a default, so on a
-database created **before** it that already has user rows,
-`alembic upgrade head` stops at that step. The forward migration
-`b5d1c3a8e2f0` adds the default for everyone after it. To get a pre-v2
-database past the step, run it once by hand:
+A database created before migration `8fc555def9db` that already had users
+used to stop there with `column "role" of relation "users" contains null
+values` (also seen as `migrate` failing in `docker compose up`). That
+migration now gives `users.role` a default of `'user'`, so such a database
+upgrades directly with `alembic upgrade head`; existing accounts become
+ordinary users. `tests/test_migrations.py` covers this path. Databases
+already past `8fc555def9db`, and fresh installs, are unaffected.
+
+If Postgres also warns about a **collation version mismatch**, the data
+volume was created by an image built on a different C library. Once:
 
 ```bash
-alembic upgrade 957793f46b13:8fc555def9db --sql > step.sql
-# edit step.sql: "ADD COLUMN role VARCHAR(50) NOT NULL;"  ->  "ADD COLUMN role VARCHAR(50) NOT NULL DEFAULT 'user';"
-psql "$DATABASE_URL" -f step.sql     # postgresql:// form of the URL
-alembic upgrade head
+docker compose exec db psql -U postgres -d shopdeck -c "REINDEX DATABASE shopdeck; ALTER DATABASE shopdeck REFRESH COLLATION VERSION;"
 ```
-
-`tests/test_migrations.py` exercises exactly this path. Databases already
-at `8fc555def9db` or later, and fresh installs, need nothing special.
 
 ### Tests
 

@@ -4,16 +4,11 @@ Revision ID: b5d1c3a8e2f0
 Revises: a7c4e2f91b3d
 Create Date: 2026-11-12
 
-8fc555def9db (shared history, left untouched) added users.role as NOT NULL
-without a server default, so raw inserts that omit the column fail and any
-future NOT NULL backfill has nothing to fall back on. This forward
-migration sets the default every database should have.
-
-Known limitation it cannot fix: a database created *before* 8fc555def9db
-that already contains user rows fails inside 8fc555def9db itself (ADD
-COLUMN ... NOT NULL on a non-empty table). A later migration can't repair an
-earlier one that doesn't run; see "Upgrading a pre-v2 database" in the
-README for the tested workaround.
+8fc555def9db originally added users.role as NOT NULL without a server
+default. This forward migration sets the default for databases that ran
+that original version. 8fc555def9db itself now adds the column with the
+same default, so a database created before it that already has users
+upgrades directly; both paths end with the same schema.
 """
 from typing import Sequence, Union
 

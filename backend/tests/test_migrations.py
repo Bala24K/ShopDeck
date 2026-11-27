@@ -135,7 +135,13 @@ def test_upgrade_of_a_populated_v2_database(migrations, monkeypatch):
 
 def test_role_server_default_comes_from_the_forward_migration(migrations):
     migrations.reset_schema()
-    migrations.upgrade(V2)  # original history: role has no default here
+    migrations.upgrade(V2)
+    # 8fc555def9db now adds the default itself; a database that ran the
+    # originally released version has none. Recreate that state: the forward
+    # migration must still repair it.
+    assert "user" in str(_columns(migrations.engine, "users")["role"]["default"])
+    with migrations.engine.begin() as conn:
+        conn.execute(text("ALTER TABLE users ALTER COLUMN role DROP DEFAULT"))
     assert _columns(migrations.engine, "users")["role"]["default"] is None
     with pytest.raises(IntegrityError):
         with migrations.engine.begin() as conn:
@@ -148,33 +154,22 @@ def test_role_server_default_comes_from_the_forward_migration(migrations):
         assert conn.execute(text("SELECT role FROM users WHERE email = 'late@shopdeck.local'")).scalar_one() == "user"
 
 
-def test_pre_v2_database_with_users_needs_the_documented_workaround(migrations):
+def test_pre_v2_database_with_users_upgrades_directly(migrations):
+    """Regression: 8fc555def9db used to add users.role NOT NULL without a
+    default, so `alembic upgrade head` (and `docker compose up`) failed on any
+    pre-v2 database with users: "column role contains null values". It now
+    has a server default; existing users become "user"."""
     migrations.reset_schema()
     migrations.upgrade(PRE_V2)
     with migrations.engine.begin() as conn:
         user_id, store_id = _seed_catalogue(conn, with_role=False)
 
-    # Known limitation of shared history: the original migration can't add a
-    # NOT NULL column without a default to a non-empty users table.
-    with pytest.raises(Exception) as excinfo:
-        migrations.upgrade(V2)
-    assert "role" in str(excinfo.value) and "null" in str(excinfo.value).lower()
-
-    # Documented workaround (README, "Upgrading a pre-v2 database"):
-    # generate the step's SQL offline, add DEFAULT 'user' to the role column, apply, continue.
     sql = migrations.offline_sql(f"{PRE_V2}:{V2}")
-    original = "ALTER TABLE users ADD COLUMN role VARCHAR(50) NOT NULL;"
-    assert sql.count(original) == 1, "offline SQL changed shape; update the README workaround"
-    patched = sql.replace(original, "ALTER TABLE users ADD COLUMN role VARCHAR(50) NOT NULL DEFAULT 'user';")
-    raw = migrations.engine.raw_connection()
-    try:
-        raw.autocommit = True
-        raw.cursor().execute(patched)
-    finally:
-        raw.close()
+    assert "ALTER TABLE users ADD COLUMN role VARCHAR(50) DEFAULT 'user' NOT NULL;" in sql
 
     migrations.upgrade("head")
     _assert_catalogue_preserved(migrations.engine, user_id, store_id)
+    assert "user" in str(_columns(migrations.engine, "users")["role"]["default"])
 
 
 def test_new_migrations_downgrade_and_reupgrade(migrations):

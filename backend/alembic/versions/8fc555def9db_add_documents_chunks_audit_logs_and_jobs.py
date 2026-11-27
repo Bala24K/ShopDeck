@@ -85,7 +85,11 @@ def upgrade() -> None:
     )
     op.create_index(op.f('ix_document_chunks_document_id'), 'document_chunks', ['document_id'], unique=False)
     op.add_column('users', sa.Column('hashed_password', sa.String(length=255), nullable=True))
-    op.add_column('users', sa.Column('role', sa.String(length=50), nullable=False))
+    # server_default added after release: without it this step fails on any
+    # database that already has users ("column role contains null values").
+    # Databases past this revision are unaffected (it doesn't re-run), and
+    # b5d1c3a8e2f0 sets the same default, so every path ends with one schema.
+    op.add_column('users', sa.Column('role', sa.String(length=50), nullable=False, server_default='user'))
     # ### end Alembic commands ###
 
 
