@@ -14,7 +14,7 @@ from app.config import get_settings
 from app.models.user import User
 from app.rag.llm.base import BaseLLMProvider
 from app.rag.llm.mock_llm import MockLLMProvider
-from app.rag.llm.openai_llm import OpenAILLMProvider
+from app.rag.llm.openai_llm import GeminiLLMProvider, OpenAILLMProvider
 from app.rag.llm.resilient_client import ResilientLLMClient
 from app.rag.schemas import (
     Citation,
@@ -34,7 +34,11 @@ def get_default_llm_client() -> ResilientLLMClient:
     primary_provider: BaseLLMProvider
     if settings.llm_provider == "openai" and settings.openai_api_key:
         primary_provider = OpenAILLMProvider()
+    elif settings.llm_provider == "gemini" and settings.gemini_api_key:
+        primary_provider = GeminiLLMProvider()
     else:
+        if settings.llm_provider not in ("mock", ""):
+            logger.warning("LLM_PROVIDER=%s but its API key is not set; using the offline mock", settings.llm_provider)
         primary_provider = MockLLMProvider(name="mock-grounded-v1")
 
     # Local deterministic provider acts as automatic fallback

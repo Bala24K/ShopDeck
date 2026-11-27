@@ -17,6 +17,12 @@ class LLMTimeoutError(LLMProviderError):
     pass
 
 
+class LLMRateLimitError(LLMProviderError):
+    """HTTP 429: rate limit or quota exhausted. Not retried: retrying a spent
+    quota only adds latency; the client goes straight to the fallback."""
+    pass
+
+
 class LLMValidationError(LLMProviderError):
     """Raised when LLM output violates Pydantic schema validation."""
     pass

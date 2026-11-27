@@ -89,15 +89,18 @@ class Settings(BaseSettings):
     chunk_overlap: int = 80
 
     # LLM & RAG
-    llm_provider: str = "mock"  # "mock", "openai", "gemini"
-    llm_model: str = "gpt-4o-mini"
+    llm_provider: str = "mock"  # "mock", "openai", "gemini" (falls back to mock when the key is missing)
+    llm_model: str = "gpt-4o-mini"  # OpenAI model
     llm_timeout_seconds: float = 15.0
     llm_max_retries: int = 3
     openai_api_key: str = ""
-    gemini_api_key: str = ""
+    gemini_api_key: str = ""          # from aistudio.google.com ("Get API key"); keep it in backend/.env only
+    gemini_model: str = "gemini-flash-lite-latest"
+    gemini_reasoning_effort: str = "low"   # "none" | "low" | "medium" | "high"; higher is slower
+    gemini_base_url: str = ""         # default: Google's OpenAI-compatible endpoint
 
     # Discovery (query-driven retailer search; app/discovery)
-    # Optional LLM help for query interpretation: "none" or "openai". The
+    # Optional LLM help for query interpretation: "none", "openai" or "gemini". The
     # deterministic parser always runs; suggestions need user confirmation.
     discovery_query_assistant: str = "none"
     discovery_search_deadline_seconds: float = 12.0   # whole fan-out, all retailers

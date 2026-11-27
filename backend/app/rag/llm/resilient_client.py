@@ -12,6 +12,7 @@ from app.config import get_settings
 from app.rag.llm.base import (
     BaseLLMProvider,
     LLMProviderError,
+    LLMRateLimitError,
     LLMTimeoutError,
     LLMValidationError,
 )
@@ -86,6 +87,10 @@ class ResilientLLMClient:
                     system_instruction=SYSTEM_GROUNDING_PROMPT,
                 )
                 return result, self.primary.name, None
+            except LLMRateLimitError as exc:
+                last_exception = exc
+                logger.warning("Primary LLM %s is rate limited; using the fallback without retrying", self.primary.name)
+                break
             except (LLMTimeoutError, LLMProviderError, LLMValidationError) as exc:
                 last_exception = exc
                 logger.warning(

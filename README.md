@@ -20,6 +20,9 @@ indexed automatically, so you can ask "which of these is linen and in stock
 in L?" about the results you're looking at. Answers quote only what was
 collected and cite the product page. See
 [Product knowledge](#product-knowledge-deck-and-research-feed-rag).
+Answers are written by **Gemini** (free tier) or OpenAI when a key is
+configured. Without one, an offline extractive mock answers, which is also
+the automatic fallback. See [Using a real LLM](#using-a-real-llm).
 
 Either way, it hands you off to the original merchant to buy. No cart, no
 checkout, no marketplace: that's deliberately out of scope.
@@ -40,7 +43,7 @@ is in [`bench/README.md`](bench/README.md); nothing here is an estimate.
 | **Bulk ingestion** | Tested + benchmarked | `INSERT … ON CONFLICT` batches, content-hash skip of unchanged products, set-based variants/tags, transactional outbox for emails. Bulk and ORM paths are proven row-identical. |
 | **Outbound fetching** | Tested | SSRF guard (every redirect hop), per-host token-bucket rate limit and concurrency cap, retries for 429/5xx honouring `Retry-After`, bounded concurrent JSON-LD crawl. |
 | **Hybrid product search** | Tested + benchmarked | Generated `tsvector` + GIN, `pg_trgm`, pgvector HNSW, RRF fusion, all filters in SQL, no N+1 (asserted), keyset-paginated catalogue API. Index use checked with `EXPLAIN ANALYZE`. |
-| **Document ingestion / hybrid search / RAG** | Tested | TXT/MD/PDF connectors, chunking, RBAC enforced in SQL, grounded `/ask` with citation validation, mock-LLM fallback. Embedding model tracked per vector; dimension mismatches rejected up front. |
+| **Document ingestion / hybrid search / RAG** | Tested | TXT/MD/PDF connectors, chunking, RBAC enforced in SQL, grounded `/ask` with citation validation. Answers come from Gemini or OpenAI (OpenAI-compatible provider) when configured, with retries, no retry on an exhausted quota, and an offline mock fallback. Gemini is verified live by an opt-in test. Embedding model tracked per vector; dimension mismatches rejected up front. |
 | **Product knowledge (deck + research → RAG)** | Tested (backend + Vitest + Playwright) | Catalogue products and discovery listings become RAG documents automatically: durable jobs after each committed store refresh and each search, plus an on-demand sync before a scoped question. Section-aware chunking with contextual headers, content-hash skip, delisted products removed, owner-only deck documents. Ask panels on deck search results and research results; citations link to the product page. |
 | **Live operations UI** | Tested (Vitest + Playwright) | TanStack Query, SSE with reconnect/resume and a polling fallback, ingestion dashboard (jobs, retries, refresh history, throughput), virtualized 100k-row catalogue table with server-side sort/filter, accessible dialogs and keyboard navigation. |
 | **Observability** | Tested | JSON logs with request and job ids, `/livez` and `/readyz`, Prometheus metrics (HTTP and search latency, job outcomes and duration, queue depth and age, ingestion rate, DB pool). |
@@ -53,7 +56,7 @@ is in [`bench/README.md`](bench/README.md); nothing here is an estimate.
 | **Category evaluation** | Implemented, small, draft labels | Fashion, electronics and footwear suites. The labels are mine and not independently verified, and I used them to find bugs, so they are a regression baseline, not an accuracy claim. |
 | **Retrieval evaluation** | Implemented, small | `app/evaluation/` runs a deterministic harness over **3 documents and 4 queries** with the mock LLM. It is a regression check, not evidence of retrieval quality. |
 | **Authentication** | Tested (backend + Vitest + Playwright) | JWT on every user-data endpoint, enforced outside development (anonymous shared account only in local dev). Registration always creates `user`. Sign-in/registration UI; token sent on every request and SSE stream. A route-walking test fails on any endpoint that is neither protected nor explicitly public. |
-| **Test suite** | 427 backend (incl. 2 opt-in live) · 37 Vitest · 11 Playwright | Database tests run only against an isolated, disposable PostgreSQL (see Tests). Live retailer tests are opt-in and never part of CI. |
+| **Test suite** | 441 backend (incl. 3 opt-in live) · 37 Vitest · 11 Playwright | Database tests run only against an isolated, disposable PostgreSQL (see Tests). The suite always uses the offline mock LLM, whatever `backend/.env` says; live retailer and live Gemini tests are opt-in and never part of CI. |
 
 ## Supported retailers (shopping research)
 
@@ -131,6 +134,45 @@ requests without a token use a shared local account instead; you can still
 sign in from the header to use a private one. Some endpoints are public by
 design (health, sign-in and shared research data). See "Remaining security
 issues".
+
+### Using a real LLM
+
+By default, grounded answers come from an offline mock that quotes the
+best-matching passages. For written answers, use Gemini's free tier:
+
+1. Go to <https://aistudio.google.com>, choose **Get API key**, then
+   **Create API key**. A Gemini, ChatGPT or Claude chat subscription doesn't
+   include API access; API keys are separate.
+2. Add it to `backend/.env`. That file is gitignored, so never put the key
+   anywhere else:
+   ```
+   LLM_PROVIDER=gemini
+   GEMINI_API_KEY=your-key
+   ```
+3. Restart the API and worker. `docker compose` reads `backend/.env` too.
+
+Defaults: `GEMINI_MODEL=gemini-flash-lite-latest` and
+`GEMINI_REASONING_EFFORT=low`. In testing these answered a grounded
+question in about 1.2–1.4 s. `gemini-flash-latest` took about 36 s with
+reasoning on, past the 15 s request timeout (`LLM_TIMEOUT_SECONDS`), so
+raise that before switching to a larger model.
+
+How it behaves:
+- **Citations are checked.** The model's citations are validated against
+  the passages it was actually given, and any others are dropped.
+- **Failures fall back.** If the key is missing, the request times out, or
+  the free-tier quota runs out (HTTP 429, not retried), the answer comes
+  from the offline mock. The UI marks it as a fallback, so nothing is
+  silently passed off as the real model.
+- **Free-tier privacy.** Google may use free-tier prompts to improve its
+  products. Product listings are public data; enable billing in AI Studio
+  before sending private uploaded documents.
+- **Other providers.** For OpenAI, set `LLM_PROVIDER=openai`,
+  `OPENAI_API_KEY` and `LLM_MODEL`. `DISCOVERY_QUERY_ASSISTANT=gemini` (or
+  `openai`) also adds optional LLM suggestions when interpreting research
+  queries; they always need your confirmation.
+- **Embeddings stay local.** The local hashing embedder is unchanged, so
+  switching the LLM doesn't require re-embedding anything.
 
 ### Frontend
 
@@ -223,6 +265,9 @@ npm run test:e2e          # Playwright: real API + worker + mock stores, on the 
 
 # 5. Optional: live retailer tests (real network, a few requests per store)
 cd ../backend && LIVE_RETAILER_TESTS=1 pytest tests/test_discovery_live.py -v -s
+
+#    Optional: one real Gemini call (uses GEMINI_API_KEY from backend/.env)
+LIVE_LLM_TESTS=1 pytest tests/test_llm_live.py -v -s
 
 # 6. Category evaluation suites (no database)
 python -m app.evaluation.discovery_eval
@@ -404,6 +449,10 @@ See [`docs/architecture.md`](docs/architecture.md):
   models plug in via `EMBEDDING_PROVIDER`; the vector columns are fixed at
   256 dimensions.
 - **The retrieval evaluation is tiny.** It uses 3 documents and 4 queries.
+- **Answer quality with a real LLM isn't measured.** The evaluation and
+  every automated test use the offline mock. With Gemini, only one opt-in
+  live test checks a grounded, cited answer. Free-tier rate limits are set
+  by Google per project and change over time.
 - **Shopping research** has its own list of limitations in
   [`docs/discovery.md`](docs/discovery.md#known-limitations). The main
   ones:

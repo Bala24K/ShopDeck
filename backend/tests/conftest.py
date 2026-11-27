@@ -112,6 +112,15 @@ os.environ.setdefault("ALLOW_PRIVATE_NETWORK_FETCH", "true")
 os.environ.setdefault("HTTP_RETRY_BASE_SECONDS", "0")
 os.environ.setdefault("HTTP_RATE_LIMIT_PER_HOST", "0")
 
+# The suite never calls a real LLM, whatever backend/.env says (a developer's
+# LLM_PROVIDER=gemini must not spend their quota or make tests depend on the
+# network). The opt-in live check is tests/test_llm_live.py (LIVE_LLM_TESTS=1),
+# which builds its provider explicitly.
+os.environ["LLM_PROVIDER"] = "mock"
+os.environ["DISCOVERY_QUERY_ASSISTANT"] = "none"
+os.environ["GEMINI_API_KEY"] = ""      # and no real keys reach ordinary tests
+os.environ["OPENAI_API_KEY"] = ""
+
 if TEST_DATABASE_URL:
     assert_safe_test_database_url(TEST_DATABASE_URL, forbidden_urls=_forbidden)
     os.environ["DATABASE_URL"] = TEST_DATABASE_URL

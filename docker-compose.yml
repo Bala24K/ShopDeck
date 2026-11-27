@@ -41,6 +41,11 @@ services:
 
   backend:
     build: ./backend
+    # Your local backend/.env (gitignored), if present: LLM_PROVIDER,
+    # GEMINI_API_KEY and so on. The `environment:` entries below win over it.
+    env_file:
+      - path: ./backend/.env
+        required: false
     environment: *backend-env
     ports:
       - "${BACKEND_PORT:-8000}:8000"
@@ -57,6 +62,11 @@ services:
   worker:
     build: ./backend
     command: ["python", "-m", "app.worker"]
+    # Your local backend/.env (gitignored), if present: LLM_PROVIDER,
+    # GEMINI_API_KEY and so on. The `environment:` entries below win over it.
+    env_file:
+      - path: ./backend/.env
+        required: false
     environment:
       <<: *backend-env
       WORKER_METRICS_PORT: "9101"

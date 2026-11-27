@@ -71,13 +71,16 @@ def assist(sq: StructuredQuery, assistant: QueryAssistant | None, registry=None)
 
 
 class OpenAIQueryAssistant:
-    """JSON-mode chat completion. Enabled only when DISCOVERY_QUERY_ASSISTANT=openai
-    and OPENAI_API_KEY is set. Not exercised against the live API in tests."""
+    """JSON-mode chat completion. Enabled only when DISCOVERY_QUERY_ASSISTANT is
+    "openai" (OPENAI_API_KEY) or "gemini" (GEMINI_API_KEY, Google's
+    OpenAI-compatible endpoint). Suggestions are validated and need confirmation."""
 
     name = "openai"
 
-    def __init__(self, api_key: str, model: str, timeout: float):
+    def __init__(self, api_key: str, model: str, timeout: float, *, base_url: str = "https://api.openai.com/v1",
+                 name: str = "openai", reasoning_effort: str | None = None):
         self.api_key, self.model, self.timeout = api_key, model, timeout
+        self.base_url, self.name, self.reasoning_effort = base_url.rstrip("/"), name, reasoning_effort
 
     def suggest(self, query: str, *, category: dict | None, categories: list[str]) -> dict:
         schema_hint = (
@@ -92,19 +95,24 @@ class OpenAIQueryAssistant:
             "ops": ["eq", "in", "gte", "lte", "contains", "is_true", "is_false"],
             "categories": categories, "schema": schema_hint, "request": query,
         }
-        resp = httpx.post(
-            "https://api.openai.com/v1/chat/completions",
-            headers={"Authorization": f"Bearer {self.api_key}"},
-            json={"model": self.model, "response_format": {"type": "json_object"}, "temperature": 0,
-                  "messages": [{"role": "user", "content": json.dumps(prompt)}]},
-            timeout=self.timeout,
-        )
+        body = {"model": self.model, "response_format": {"type": "json_object"}, "temperature": 0,
+                "messages": [{"role": "user", "content": json.dumps(prompt)}]}
+        if self.reasoning_effort:
+            body["reasoning_effort"] = self.reasoning_effort
+        resp = httpx.post(f"{self.base_url}/chat/completions", headers={"Authorization": f"Bearer {self.api_key}"},
+                          json=body, timeout=self.timeout)
         resp.raise_for_status()
         return json.loads(resp.json()["choices"][0]["message"]["content"])
 
 
 def configured_assistant() -> QueryAssistant | None:
     s = get_settings()
-    if getattr(s, "discovery_query_assistant", "none") == "openai" and s.openai_api_key:
+    mode = getattr(s, "discovery_query_assistant", "none")
+    if mode == "openai" and s.openai_api_key:
         return OpenAIQueryAssistant(s.openai_api_key, s.llm_model, s.llm_timeout_seconds)
+    if mode == "gemini" and s.gemini_api_key:
+        from app.rag.llm.openai_llm import GEMINI_OPENAI_BASE_URL
+        return OpenAIQueryAssistant(s.gemini_api_key, s.gemini_model, s.llm_timeout_seconds,
+                                    base_url=s.gemini_base_url or GEMINI_OPENAI_BASE_URL, name="gemini",
+                                    reasoning_effort=s.gemini_reasoning_effort)
     return None
