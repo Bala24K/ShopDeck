@@ -85,14 +85,16 @@ class TextChunker:
                 # If single part is larger than chunk_size, split by sentences or hard boundary
                 if part_len > self.chunk_size:
                     sub_sentences = re.split(r"((?<=[.?!])\s+)", part)
+                    sent_cursor = char_cursor  # offset of `sent` in `text` (was the paragraph start for every sentence)
                     for sent in sub_sentences:
                         if not sent:
                             continue
                         if current_length + len(sent) <= self.chunk_size:
                             if not current_chunk_parts:
-                                chunk_start = char_cursor
+                                chunk_start = sent_cursor
                             current_chunk_parts.append(sent)
                             current_length += len(sent)
+                            sent_cursor += len(sent)
                         else:
                             if current_chunk_parts:
                                 sub_content = "".join(current_chunk_parts).strip()
@@ -109,7 +111,8 @@ class TextChunker:
                                     )
                             current_chunk_parts = [sent]
                             current_length = len(sent)
-                            chunk_start = char_cursor
+                            chunk_start = sent_cursor
+                            sent_cursor += len(sent)
                 else:
                     current_chunk_parts.append(part)
                     current_length += part_len

@@ -21,7 +21,16 @@ class Document(Base):
     __tablename__ = "documents"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    # NULL only for shared, generated listing documents (see source_kind).
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
+
+    # Where the document came from. Uploads are written by people; the other
+    # two are generated from product data by app/knowledge and kept in sync
+    # with their source row (migration a3c5e7f9b1d2).
+    source_kind = Column(String(30), nullable=False, default="upload", server_default="upload")
+    product_id = Column(UUID(as_uuid=True), ForeignKey("products.id", ondelete="CASCADE"), nullable=True)
+    listing_id = Column(UUID(as_uuid=True), ForeignKey("listings.id", ondelete="CASCADE"), nullable=True)
+    content_hash = Column(String(64), nullable=True)  # generated docs: content + builder version + embedding model
 
     title = Column(String(500), nullable=False)
     source_uri = Column(String(1000), nullable=False)

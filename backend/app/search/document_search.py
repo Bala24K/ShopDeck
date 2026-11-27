@@ -40,6 +40,11 @@ class DocumentSearchFilters:
     date_from: datetime | None = None
     date_to: datetime | None = None
     metadata_match: dict[str, Any] | None = None
+    # Product knowledge scoping (app/knowledge): which kinds of document, and
+    # optionally exactly which products/listings (e.g. the current results).
+    source_kinds: list[str] | None = None
+    product_ids: list[UUID] | None = None
+    listing_ids: list[UUID] | None = None
 
 
 def search_documents_hybrid(
@@ -92,6 +97,18 @@ def search_documents_hybrid(
         if filters.document_ids:
             doc_filter_clauses.append("CAST(d.id AS text) = ANY(:document_ids)")
             sql_params["document_ids"] = [str(did) for did in filters.document_ids]
+        if filters.source_kinds:
+            doc_filter_clauses.append("d.source_kind = ANY(:source_kinds)")
+            sql_params["source_kinds"] = list(filters.source_kinds)
+        scoped = []
+        if filters.product_ids is not None:
+            scoped.append("CAST(d.product_id AS text) = ANY(:product_ids)")
+            sql_params["product_ids"] = [str(i) for i in filters.product_ids]
+        if filters.listing_ids is not None:
+            scoped.append("CAST(d.listing_id AS text) = ANY(:listing_ids)")
+            sql_params["listing_ids"] = [str(i) for i in filters.listing_ids]
+        if scoped:
+            doc_filter_clauses.append("(" + " OR ".join(scoped) + ")")
         if filters.date_from:
             doc_filter_clauses.append("d.created_at >= :date_from")
             sql_params["date_from"] = filters.date_from

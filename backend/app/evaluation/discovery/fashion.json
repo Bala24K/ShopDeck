@@ -1,0 +1,486 @@
+{
+  "category": "apparel.tops.tshirt",
+  "status": "draft: labels written by the implementer from the listing text; pending independent human verification",
+  "verified_by": null,
+  "notes": "Expected attributes are only what the text states. 'premium cotton' is labelled material=cotton but NO composition.",
+  "queries": [
+    {
+      "text": "Find a durable oversized cotton T-shirt under ₹1,500.",
+      "category": "apparel.tops.tshirt",
+      "constraints": [
+        [
+          "fit",
+          "eq",
+          "oversized",
+          true
+        ],
+        [
+          "material",
+          "contains",
+          "cotton",
+          true
+        ]
+      ],
+      "budget_max": 1500,
+      "qualities": [
+        "durability"
+      ]
+    },
+    {
+      "text": "Find an oversized 100% cotton T-shirt under ₹1,500 with good stitching.",
+      "category": "apparel.tops.tshirt",
+      "constraints": [
+        [
+          "fit",
+          "eq",
+          "oversized",
+          true
+        ],
+        [
+          "composition",
+          "composition_min",
+          {
+            "cotton": 100.0
+          },
+          true
+        ]
+      ],
+      "budget_max": 1500,
+      "qualities": [
+        "stitching"
+      ]
+    },
+    {
+      "text": "black crew neck tee under 800 rupees",
+      "category": "apparel.tops.tshirt",
+      "constraints": [
+        [
+          "colour",
+          "eq",
+          "black",
+          true
+        ],
+        [
+          "neckline",
+          "eq",
+          "crew",
+          true
+        ]
+      ],
+      "budget_max": 800,
+      "qualities": []
+    },
+    {
+      "text": "relaxed fit linen t-shirt, preferably white",
+      "category": "apparel.tops.tshirt",
+      "constraints": [
+        [
+          "fit",
+          "eq",
+          "relaxed",
+          true
+        ],
+        [
+          "material",
+          "contains",
+          "linen",
+          true
+        ],
+        [
+          "colour",
+          "eq",
+          "white",
+          false
+        ]
+      ],
+      "budget_max": null,
+      "qualities": []
+    },
+    {
+      "text": "240 gsm heavyweight oversized tee",
+      "category": "apparel.tops.tshirt",
+      "constraints": [
+        [
+          "gsm",
+          "gte",
+          240.0,
+          true
+        ],
+        [
+          "fit",
+          "eq",
+          "oversized",
+          true
+        ]
+      ],
+      "budget_max": null,
+      "qualities": []
+    },
+    {
+      "text": "long sleeve polo t-shirt in navy or grey",
+      "category": "apparel.tops.tshirt",
+      "constraints": [
+        [
+          "sleeve",
+          "eq",
+          "long",
+          true
+        ],
+        [
+          "neckline",
+          "eq",
+          "polo",
+          true
+        ],
+        [
+          "colour",
+          "in",
+          [
+            "grey",
+            "navy"
+          ],
+          true
+        ]
+      ],
+      "budget_max": null,
+      "qualities": []
+    },
+    {
+      "text": "soft comfortable tshirt for summer under ₹999",
+      "category": "apparel.tops.tshirt",
+      "constraints": [],
+      "budget_max": 999,
+      "qualities": [
+        "comfort"
+      ]
+    },
+    {
+      "text": "striped v-neck tee",
+      "category": "apparel.tops.tshirt",
+      "constraints": [
+        [
+          "pattern",
+          "eq",
+          "striped",
+          true
+        ],
+        [
+          "neckline",
+          "eq",
+          "v_neck",
+          true
+        ]
+      ],
+      "budget_max": null,
+      "qualities": []
+    }
+  ],
+  "units": [
+    {
+      "text": "240 GSM",
+      "dimension": "density",
+      "value": 240.0
+    },
+    {
+      "text": "180gsm",
+      "dimension": "density",
+      "value": 180.0
+    },
+    {
+      "text": "under ₹1,500",
+      "money": 1500
+    },
+    {
+      "text": "Rs. 799",
+      "money": 799
+    },
+    {
+      "text": "1.2k rupees",
+      "money": 1200
+    }
+  ],
+  "listings": [
+    {
+      "id": "f1",
+      "title": "Oversized T-Shirt",
+      "description": "Nobero's Oversized Tees crafted from 100% combed cotton, classic crew neck and short sleeves.",
+      "expected_category": "apparel.tops.tshirt",
+      "expected": {
+        "fit": "oversized",
+        "composition": {
+          "cotton": 100.0
+        },
+        "material": [
+          "cotton"
+        ],
+        "neckline": "crew",
+        "sleeve": "short"
+      }
+    },
+    {
+      "id": "f2",
+      "title": "Premium Cotton Relaxed Fit Tee - Black",
+      "description": "Soft premium cotton everyday tee.",
+      "expected_category": "apparel.tops.tshirt",
+      "expected": {
+        "fit": "relaxed",
+        "material": [
+          "cotton"
+        ]
+      }
+    },
+    {
+      "id": "f3",
+      "title": "Men's Solid Round Neck T-Shirt",
+      "spec_table": {
+        "Fabric": "60% Cotton, 40% Polyester",
+        "Fit": "Regular Fit",
+        "Sleeve": "Half Sleeve"
+      },
+      "expected_category": "apparel.tops.tshirt",
+      "expected": {
+        "pattern": "solid",
+        "neckline": "crew",
+        "composition": {
+          "cotton": 60.0,
+          "polyester": 40.0
+        },
+        "material": [
+          "cotton",
+          "polyester"
+        ],
+        "fit": "regular",
+        "sleeve": "half"
+      }
+    },
+    {
+      "id": "f4",
+      "title": "Heavyweight Oversized Tee 240 GSM",
+      "description": "Drop shoulder silhouette in 100% organic cotton.",
+      "variants": [
+        {
+          "options": {
+            "Size": "M",
+            "Color": "Olive"
+          }
+        },
+        {
+          "options": {
+            "Size": "L",
+            "Color": "Olive"
+          }
+        }
+      ],
+      "expected_category": "apparel.tops.tshirt",
+      "expected": {
+        "fit": "oversized",
+        "gsm": 240.0,
+        "composition": {
+          "organic_cotton": 100.0
+        },
+        "material": [
+          "organic_cotton"
+        ],
+        "size": [
+          "L",
+          "M"
+        ],
+        "colour": [
+          "olive"
+        ]
+      }
+    },
+    {
+      "id": "f5",
+      "title": "Striped V-Neck Linen Blend T-Shirt",
+      "spec_table": {
+        "Material": "Linen, Viscose"
+      },
+      "expected_category": "apparel.tops.tshirt",
+      "expected": {
+        "pattern": "striped",
+        "neckline": "v_neck",
+        "material": [
+          "linen",
+          "viscose"
+        ]
+      }
+    },
+    {
+      "id": "f6",
+      "title": "Graphic Printed Tee",
+      "description": "Breathable fabric. Machine wash cold.",
+      "expected_category": "apparel.tops.tshirt",
+      "expected": {
+        "pattern": "graphic"
+      }
+    },
+    {
+      "id": "f7",
+      "title": "Long Sleeve Polo T-Shirt Navy",
+      "variants": [
+        {
+          "options": {
+            "Size": "S",
+            "Colour": "Navy"
+          }
+        }
+      ],
+      "expected_category": "apparel.tops.tshirt",
+      "expected": {
+        "sleeve": "long",
+        "neckline": "polo",
+        "size": [
+          "S"
+        ],
+        "colour": [
+          "navy"
+        ]
+      }
+    },
+    {
+      "id": "f8",
+      "title": "Cotton Shirt Dress",
+      "expected_category": null,
+      "expected": {}
+    }
+  ],
+  "filters": [
+    {
+      "query": 0,
+      "listing": "f1",
+      "expected": "match"
+    },
+    {
+      "query": 0,
+      "listing": "f2",
+      "expected": "excluded"
+    },
+    {
+      "query": 0,
+      "listing": "f4",
+      "expected": "match"
+    },
+    {
+      "query": 1,
+      "listing": "f1",
+      "expected": "match"
+    },
+    {
+      "query": 1,
+      "listing": "f2",
+      "expected": "excluded"
+    },
+    {
+      "query": 1,
+      "listing": "f3",
+      "expected": "excluded"
+    },
+    {
+      "query": 1,
+      "listing": "f4",
+      "expected": "match"
+    },
+    {
+      "query": 4,
+      "listing": "f4",
+      "expected": "match"
+    },
+    {
+      "query": 4,
+      "listing": "f1",
+      "expected": "partial"
+    },
+    {
+      "query": 7,
+      "listing": "f5",
+      "expected": "match"
+    },
+    {
+      "query": 7,
+      "listing": "f6",
+      "expected": "excluded"
+    }
+  ],
+  "matches": [
+    {
+      "a": {
+        "title": "Nobero Oversized Cotton T-Shirt Black",
+        "brand": "Nobero",
+        "attrs": {
+          "colour": "black"
+        }
+      },
+      "b": {
+        "title": "Nobero Oversized Cotton T-Shirt Navy",
+        "brand": "Nobero",
+        "attrs": {
+          "colour": "navy"
+        }
+      },
+      "expected": "variant"
+    },
+    {
+      "a": {
+        "title": "Oversized Cotton T-Shirt",
+        "brand": "Nobero"
+      },
+      "b": {
+        "title": "Oversized Cotton T-Shirt",
+        "brand": "Snitch"
+      },
+      "expected": "similar"
+    },
+    {
+      "a": {
+        "title": "Classic Crew Tee White",
+        "brand": "Basics",
+        "gtin": "8901234567890"
+      },
+      "b": {
+        "title": "Basics Crew Neck T-shirt (White)",
+        "brand": "Basics",
+        "gtin": "8901234567890"
+      },
+      "expected": "same_product"
+    }
+  ],
+  "reviews": [
+    {
+      "text": "Good stitching and the fabric is thick.",
+      "theme": "stitching",
+      "polarity": "positive"
+    },
+    {
+      "text": "The stitching came off after two washes.",
+      "theme": "stitching",
+      "polarity": "negative"
+    },
+    {
+      "text": "No shrinkage even after many washes.",
+      "theme": "shrinkage",
+      "polarity": "positive"
+    },
+    {
+      "text": "It shrank a full size.",
+      "theme": "shrinkage",
+      "polarity": "negative"
+    },
+    {
+      "text": "Colour faded quickly.",
+      "theme": "colour_fastness",
+      "polarity": "negative"
+    },
+    {
+      "text": "Fits perfectly, true to size.",
+      "theme": "fit_consistency",
+      "polarity": "positive"
+    },
+    {
+      "text": "The fabric is not soft at all.",
+      "theme": "fabric_quality",
+      "polarity": "negative"
+    }
+  ],
+  "filters_note": "expected = what a correct system should report from the listing text alone, budgets ignored: match (every hard requirement stated and met), excluded (a stated value contradicts one), partial (nothing contradicts, something is not stated)"
+}

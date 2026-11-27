@@ -1,0 +1,428 @@
+{
+  "category": "electronics.computers.laptop",
+  "status": "draft: labels written by the implementer from the listing text; pending independent human verification",
+  "verified_by": null,
+  "notes": "Laptop titles follow common Indian retail title formats. Graphics memory (e.g. 'RTX 4060 8GB') is not RAM.",
+  "queries": [
+    {
+      "text": "Find a reliable laptop under ₹70,000 with good battery life.",
+      "category": "electronics.computers.laptop",
+      "constraints": [],
+      "budget_max": 70000,
+      "qualities": [
+        "reliability",
+        "battery_life"
+      ]
+    },
+    {
+      "text": "Find a reliable laptop under ₹70,000 with upgradeable RAM.",
+      "category": "electronics.computers.laptop",
+      "constraints": [
+        [
+          "ram_upgradeable",
+          "is_true",
+          null,
+          true
+        ]
+      ],
+      "budget_max": 70000,
+      "qualities": [
+        "reliability"
+      ]
+    },
+    {
+      "text": "RTX 4060 laptop with 16GB RAM, 1TB SSD, under 90000 rupees",
+      "category": "electronics.computers.laptop",
+      "constraints": [
+        [
+          "gpu_model",
+          "eq",
+          "rtx_4060",
+          true
+        ],
+        [
+          "ram_gb",
+          "gte",
+          16.0,
+          true
+        ],
+        [
+          "storage_gb",
+          "gte",
+          1024.0,
+          true
+        ]
+      ],
+      "budget_max": 90000,
+      "qualities": []
+    },
+    {
+      "text": "16GB RAM laptops with Ryzen 7 processors",
+      "category": "electronics.computers.laptop",
+      "constraints": [
+        [
+          "ram_gb",
+          "gte",
+          16.0,
+          true
+        ],
+        [
+          "cpu_family",
+          "eq",
+          "ryzen_7",
+          true
+        ]
+      ],
+      "budget_max": null,
+      "qualities": []
+    },
+    {
+      "text": "lightweight laptop for travel under 1.4 kg",
+      "category": "electronics.computers.laptop",
+      "constraints": [
+        [
+          "weight_g",
+          "lte",
+          1400.0,
+          true
+        ]
+      ],
+      "budget_max": null,
+      "qualities": []
+    },
+    {
+      "text": "gaming laptop with 144Hz display and RTX 4070",
+      "category": "electronics.computers.laptop",
+      "constraints": [
+        [
+          "refresh_hz",
+          "gte",
+          144.0,
+          true
+        ],
+        [
+          "gpu_model",
+          "eq",
+          "rtx_4070",
+          true
+        ]
+      ],
+      "budget_max": null,
+      "qualities": []
+    },
+    {
+      "text": "Find a 27-inch monitor with an IPS panel and at least 144Hz refresh rate.",
+      "category": "electronics.displays.monitor",
+      "constraints": [
+        [
+          "screen_inches",
+          "eq",
+          27.0,
+          true
+        ],
+        [
+          "panel",
+          "eq",
+          "ips",
+          true
+        ],
+        [
+          "refresh_hz",
+          "gte",
+          144.0,
+          true
+        ]
+      ],
+      "budget_max": null,
+      "qualities": []
+    },
+    {
+      "text": "laptop bag under 2000",
+      "category": null,
+      "constraints": [],
+      "budget_max": 2000,
+      "qualities": []
+    }
+  ],
+  "units": [
+    {
+      "text": "1TB SSD",
+      "dimension": "data_size",
+      "value": 1024.0
+    },
+    {
+      "text": "512 GB",
+      "dimension": "data_size",
+      "value": 512.0
+    },
+    {
+      "text": "15.6\" FHD",
+      "dimension": "display",
+      "value": 15.6
+    },
+    {
+      "text": "14-inch",
+      "dimension": "display",
+      "value": 14.0
+    },
+    {
+      "text": "1.65 kg",
+      "dimension": "mass",
+      "value": 1650.0
+    },
+    {
+      "text": "165Hz",
+      "dimension": "frequency",
+      "value": 165.0
+    },
+    {
+      "text": "2 Years",
+      "dimension": "period",
+      "value": 24.0
+    },
+    {
+      "text": "70Wh",
+      "dimension": "energy",
+      "value": 70.0
+    },
+    {
+      "text": "under ₹90,000",
+      "money": 90000
+    },
+    {
+      "text": "₹70k",
+      "money": 70000
+    }
+  ],
+  "listings": [
+    {
+      "id": "e1",
+      "title": "ASUS TUF Gaming F15, Intel Core i7-13620H, 16GB DDR5, 512GB SSD, RTX 4060 8GB, 15.6\" 144Hz",
+      "expected_category": "electronics.computers.laptop",
+      "expected": {
+        "cpu_family": "intel_core_i7",
+        "ram_gb": 16.0,
+        "storage_gb": 512.0,
+        "gpu_model": "rtx_4060",
+        "display_inches": 15.6,
+        "refresh_hz": 144.0
+      }
+    },
+    {
+      "id": "e2",
+      "title": "Acer Nitro V Gaming Laptop (Core i5 13420H / 16GB / 512GB SSD / RTX 4050 6GB) 15.6 inch",
+      "expected_category": "electronics.computers.laptop",
+      "expected": {
+        "cpu_family": "intel_core_i5",
+        "gpu_model": "rtx_4050",
+        "display_inches": 15.6,
+        "storage_gb": 512.0
+      }
+    },
+    {
+      "id": "e3",
+      "title": "Lenovo IdeaPad Slim 3 Ryzen 7 7730U 16GB RAM 512GB SSD 14\" FHD Laptop",
+      "expected_category": "electronics.computers.laptop",
+      "expected": {
+        "cpu_family": "ryzen_7",
+        "ram_gb": 16.0,
+        "storage_gb": 512.0,
+        "display_inches": 14.0
+      }
+    },
+    {
+      "id": "e4",
+      "title": "HP Victus RTX 4060 gaming laptop",
+      "expected_category": "electronics.computers.laptop",
+      "expected": {
+        "gpu_model": "rtx_4060"
+      }
+    },
+    {
+      "id": "e5",
+      "title": "Dell Inspiron 3530 Laptop",
+      "spec_table": {
+        "Processor Name": "Core i5 1335U",
+        "RAM": "8 GB",
+        "SSD Capacity": "512 GB",
+        "Expandable Memory": "Up to 16 GB",
+        "Screen Size": "15.6 inch",
+        "Weight": "1.62 kg",
+        "Warranty": "1 Year Onsite"
+      },
+      "expected_category": "electronics.computers.laptop",
+      "expected": {
+        "cpu_family": "intel_core_i5",
+        "ram_gb": 8.0,
+        "storage_gb": 512.0,
+        "display_inches": 15.6,
+        "weight_g": 1620.0,
+        "warranty_months": 12.0,
+        "processor": "Core i5 1335U"
+      }
+    },
+    {
+      "id": "e6",
+      "title": "MSI Katana 15 RTX 4070 32GB DDR5 1TB SSD 165Hz",
+      "expected_category": "electronics.computers.laptop",
+      "expected": {
+        "gpu_model": "rtx_4070",
+        "ram_gb": 32.0,
+        "storage_gb": 1024.0,
+        "refresh_hz": 165.0
+      }
+    },
+    {
+      "id": "e7",
+      "title": "Laptop Backpack 15.6 inch, Water Resistant",
+      "expected_category": null,
+      "expected": {}
+    },
+    {
+      "id": "e8",
+      "title": "Apple MacBook Air M2 13.6\" 8GB 256GB SSD",
+      "expected_category": "electronics.computers.laptop",
+      "expected": {
+        "cpu_family": "apple_m",
+        "storage_gb": 256.0,
+        "display_inches": 13.6
+      }
+    }
+  ],
+  "filters": [
+    {
+      "query": 2,
+      "listing": "e1",
+      "expected": "excluded"
+    },
+    {
+      "query": 2,
+      "listing": "e2",
+      "expected": "excluded"
+    },
+    {
+      "query": 2,
+      "listing": "e4",
+      "expected": "partial"
+    },
+    {
+      "query": 2,
+      "listing": "e6",
+      "expected": "excluded"
+    },
+    {
+      "query": 3,
+      "listing": "e3",
+      "expected": "match"
+    },
+    {
+      "query": 3,
+      "listing": "e1",
+      "expected": "excluded"
+    },
+    {
+      "query": 5,
+      "listing": "e6",
+      "expected": "match"
+    },
+    {
+      "query": 5,
+      "listing": "e1",
+      "expected": "excluded"
+    },
+    {
+      "query": 1,
+      "listing": "e5",
+      "expected": "match"
+    }
+  ],
+  "matches": [
+    {
+      "a": {
+        "title": "ASUS TUF Gaming F15 RTX 4060 16GB DDR5 512GB SSD",
+        "brand": "ASUS",
+        "attrs": {
+          "ram_gb": 16.0
+        }
+      },
+      "b": {
+        "title": "ASUS TUF Gaming F15 RTX 4060 32GB DDR5 512GB SSD",
+        "brand": "ASUS",
+        "attrs": {
+          "ram_gb": 32.0
+        }
+      },
+      "expected": "similar"
+    },
+    {
+      "a": {
+        "title": "ASUS TUF F15 FX507ZV4-LP055W",
+        "brand": "ASUS",
+        "mpn": "FX507ZV4-LP055W"
+      },
+      "b": {
+        "title": "Asus TUF Gaming F15 (FX507ZV4-LP055W) RTX 4060",
+        "brand": "Asus",
+        "mpn": "fx507zv4-lp055w"
+      },
+      "expected": "same_product"
+    },
+    {
+      "a": {
+        "title": "Gaming laptop RTX 4060 16GB",
+        "brand": "Acer"
+      },
+      "b": {
+        "title": "Gaming laptop RTX 4060 16GB",
+        "brand": "Lenovo"
+      },
+      "expected": "similar"
+    },
+    {
+      "a": {
+        "title": "Dell Inspiron 3530 i5 8GB 512GB",
+        "brand": "Dell",
+        "gtin": "5397184000000"
+      },
+      "b": {
+        "title": "Dell Inspiron 15 3530 Laptop",
+        "brand": "Dell",
+        "gtin": "5397184000000"
+      },
+      "expected": "same_product"
+    }
+  ],
+  "reviews": [
+    {
+      "text": "The laptop heats up a lot while gaming.",
+      "theme": "thermals",
+      "polarity": "negative"
+    },
+    {
+      "text": "Great battery, lasts all day.",
+      "theme": "battery",
+      "polarity": "positive"
+    },
+    {
+      "text": "Battery drains fast on battery saver too.",
+      "theme": "battery",
+      "polarity": "negative"
+    },
+    {
+      "text": "Stopped working after a month.",
+      "theme": "defects",
+      "polarity": "negative"
+    },
+    {
+      "text": "Solid build and the keyboard is great.",
+      "theme": "build_quality",
+      "polarity": "positive"
+    },
+    {
+      "text": "It does not lag even with many tabs, very smooth.",
+      "theme": "performance",
+      "polarity": "positive"
+    }
+  ],
+  "filters_note": "expected = what a correct system should report from the listing text alone, budgets ignored: match (every hard requirement stated and met), excluded (a stated value contradicts one), partial (nothing contradicts, something is not stated)"
+}

@@ -27,11 +27,16 @@ def test_auth_register_login_and_me(db_session):
     # 1. Register
     reg_resp = client.post(
         "/auth/register",
-        json={"email": unique_email, "password": "SecurePassword123!", "role": "researcher"},
+        json={"email": unique_email, "password": "SecurePassword123!"},
     )
     assert reg_resp.status_code == 200
+    assert reg_resp.json()["role"] == "user"
     token = reg_resp.json()["access_token"]
     user_id = reg_resp.json()["user_id"]
+
+    # Roles are granted by an administrator, never chosen at registration
+    from app.security.set_role import main as set_role
+    assert set_role([unique_email, "researcher"]) == 0
 
     # 2. Login
     login_resp = client.post(

@@ -42,3 +42,17 @@ def test_chunker_paragraph_preservation():
     assert len(chunks) >= 1
     # Check that paragraph content is not broken in half if it fits
     assert "Paragraph one" in chunks[0].content
+
+
+def test_sentence_split_chunks_have_their_own_offsets():
+    """Regression: chunks cut from one oversized paragraph all reported the
+    paragraph's start offset (found by the product knowledge tests)."""
+    from app.ingestion.chunker import TextChunker
+
+    text = " ".join(f"Sentence number {i} talks about fabric." for i in range(30))
+    chunks = TextChunker(chunk_size=120, chunk_overlap=20).chunk_text(text)
+    assert len(chunks) > 3
+    starts = [c.char_start for c in chunks]
+    assert starts == sorted(set(starts))
+    for c in chunks:
+        assert text[c.char_start:c.char_end].strip() == c.content

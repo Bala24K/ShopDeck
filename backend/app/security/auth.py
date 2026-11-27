@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database.session import get_db
+from app.security.startup import auth_enforced
 from app.models.user import User
 from app.services.current_user import get_or_create_default_user
 
@@ -75,9 +76,10 @@ def get_current_user_optional(
     db: Session = Depends(get_db),
 ) -> User:
     """
-    Returns authenticated user if Bearer token is provided.
-    If no token is supplied, returns default user (when auth_required=False)
-    or raises 401 (when auth_required=True).
+    Returns the authenticated user if a Bearer token is provided.
+    Without a token: 401 whenever auth is enforced (always outside
+    development, or with AUTH_REQUIRED=true); only a development install
+    with AUTH_REQUIRED=false falls back to the shared local default user.
     """
     if auth and auth.credentials:
         payload = decode_access_token(auth.credentials)
@@ -102,7 +104,7 @@ def get_current_user_optional(
             )
         return user
 
-    if settings.auth_required:
+    if auth_enforced(settings):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication token required",

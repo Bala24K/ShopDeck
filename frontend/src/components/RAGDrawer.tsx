@@ -1,38 +1,17 @@
 import { useState } from "react";
 import { useDialog } from "../hooks/useDialog";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Sparkles, BookOpen, Send, ShieldCheck, FileText, ChevronDown, ChevronUp } from "lucide-react";
+import { X, Sparkles, Send, FileText } from "lucide-react";
 import { api } from "../api/client";
+import { GroundedAnswer } from "./knowledge/GroundedAnswer";
+import type { AskScope, RAGResponse } from "./knowledge/types";
 
-interface EvidenceSnippet {
-  source_index: number;
-  chunk_id: string;
-  document_id: string;
-  document_title: string;
-  page_number: number | null;
-  chunk_index: number;
-  content: string;
-  relevance_score: number;
-}
-
-interface Citation {
-  source_index: number;
-  document_title: string;
-  page_number: number | null;
-  claim: string | null;
-}
-
-interface RAGResponse {
-  question: string;
-  answer: string;
-  evidence: EvidenceSnippet[];
-  citations: Citation[];
-  grounded: boolean;
-  confidence_score: number;
-  model_used: string;
-  latency_ms: number;
-  warning?: string | null;
-}
+const SCOPES: { key: AskScope; label: string }[] = [
+  { key: "all", label: "Everything" },
+  { key: "deck", label: "My deck products" },
+  { key: "research", label: "Research listings" },
+  { key: "documents", label: "Uploaded documents" },
+];
 
 interface RAGDrawerProps {
   isOpen: boolean;
@@ -44,7 +23,7 @@ export function RAGDrawer({ isOpen, onClose }: RAGDrawerProps) {
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
   const [response, setResponse] = useState<RAGResponse | null>(null);
-  const [showEvidence, setShowEvidence] = useState(false);
+  const [scope, setScope] = useState<AskScope>("all");
   const [error, setError] = useState<string | null>(null);
 
   // Document ingestion form state
@@ -59,9 +38,8 @@ export function RAGDrawer({ isOpen, onClose }: RAGDrawerProps) {
     setLoading(true);
     setError(null);
     try {
-      const data = await api.askRAG(question);
+      const data = await api.askRAG(question, 6, scope);
       setResponse(data);
-      setShowEvidence(true);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to query GenAI RAG engine");
     } finally {
@@ -134,14 +112,14 @@ export function RAGDrawer({ isOpen, onClose }: RAGDrawerProps) {
               {/* Question Input */}
               <form onSubmit={handleAsk} className="space-y-3">
                 <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                  Ask Enterprise Corpus (/ask)
+                  Ask about your products and documents
                 </label>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={question}
                     onChange={(e) => setQuestion(e.target.value)}
-                    placeholder="e.g. What indexing methods does pgvector support?"
+                    placeholder="e.g. Which of my saved tees is 100% cotton?"
                     className="flex-1 px-4 py-2.5 rounded-xl border border-[var(--color-border)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] text-sm"
                   />
                   <button
@@ -152,6 +130,17 @@ export function RAGDrawer({ isOpen, onClose }: RAGDrawerProps) {
                     {loading ? "Synthesizing..." : <><Send size={15} /> Ask</>}
                   </button>
                 </div>
+                <div role="radiogroup" aria-label="Search in" className="flex flex-wrap gap-1.5">
+                  {SCOPES.map((o) => (
+                    <button key={o.key} type="button" role="radio" aria-checked={scope === o.key} onClick={() => setScope(o.key)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] border cursor-pointer ${scope === o.key ? "bg-[var(--color-primary)] text-white border-[var(--color-primary)]" : "border-[var(--color-border)] text-[var(--color-text-muted)]"}`}>
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-[var(--color-text-faint)]">
+                  Deck products and research listings are turned into documents automatically after each store refresh and search.
+                </p>
               </form>
 
               {error && (
@@ -160,69 +149,7 @@ export function RAGDrawer({ isOpen, onClose }: RAGDrawerProps) {
                 </div>
               )}
 
-              {/* RAG Response Card */}
-              {response && (
-                <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl p-5 space-y-4">
-                  <div className="flex items-center justify-between text-xs text-[var(--color-text-faint)]">
-                    <span className="flex items-center gap-1 text-emerald-600 font-medium">
-                      <ShieldCheck size={14} /> Grounded Synthesis
-                    </span>
-                    <span>{response.latency_ms} ms • {response.model_used}</span>
-                  </div>
-
-                  <p className="text-sm text-[var(--color-text-primary)] leading-relaxed font-[family-name:var(--font-sans)] whitespace-pre-wrap">
-                    {response.answer}
-                  </p>
-
-                  {/* Verified Citations */}
-                  {response.citations.length > 0 && (
-                    <div className="pt-2 border-t border-[var(--color-border)] flex flex-wrap gap-2">
-                      <span className="text-xs text-[var(--color-text-muted)] font-medium self-center">
-                        Citations:
-                      </span>
-                      {response.citations.map((c, i) => (
-                        <span
-                          key={i}
-                          className="px-2 py-0.5 rounded-md text-xs font-[family-name:var(--font-mono)] bg-[var(--color-secondary-tint)] text-[var(--color-text-primary)]"
-                        >
-                          [Source {c.source_index}]: {c.document_title} {c.page_number ? `(p.${c.page_number})` : ""}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Evidence Accordion */}
-                  <div className="pt-2">
-                    <button
-                      onClick={() => setShowEvidence(!showEvidence)}
-                      className="flex items-center gap-1 text-xs text-[var(--color-primary)] font-medium cursor-pointer"
-                    >
-                      <BookOpen size={14} />
-                      {showEvidence ? "Hide Retrieved Evidence Chunks" : `View ${response.evidence.length} Evidence Chunks`}
-                      {showEvidence ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                    </button>
-
-                    {showEvidence && (
-                      <div className="mt-3 space-y-2 max-h-60 overflow-y-auto">
-                        {response.evidence.map((ev) => (
-                          <div
-                            key={ev.chunk_id}
-                            className="p-3 bg-white rounded-xl border border-[var(--color-border)] text-xs space-y-1"
-                          >
-                            <div className="flex justify-between font-medium text-[var(--color-text-primary)]">
-                              <span>Source {ev.source_index}: {ev.document_title}</span>
-                              <span className="text-[var(--color-text-faint)] font-[family-name:var(--font-mono)]">
-                                score: {ev.relevance_score.toFixed(3)}
-                              </span>
-                            </div>
-                            <p className="text-[var(--color-text-muted)]">{ev.content}</p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
+              {response && <GroundedAnswer response={response} defaultShowEvidence />}
 
               {/* Ingest Document Section */}
               <div className="pt-4 border-t border-[var(--color-border)] space-y-3">

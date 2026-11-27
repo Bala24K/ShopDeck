@@ -10,6 +10,7 @@ from app.config import get_settings
 from app.observability.logging import configure_logging, request_id_var
 from app.security.startup import validate_security_settings
 from app.api import (
+    discover,
     stores,
     products,
     saved_products,
@@ -108,3 +109,4 @@ app.include_router(jobs.router)
 app.include_router(events.router)
 app.include_router(rag.router)
 app.include_router(document_search_router.router)
+app.include_router(discover.router)

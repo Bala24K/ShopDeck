@@ -4,7 +4,7 @@ Enforces strict validation on LLM output and separation of evidence from generat
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 from pydantic import BaseModel, Field
 
@@ -14,6 +14,14 @@ class RAGQueryRequest(BaseModel):
     top_k: int = Field(5, ge=1, le=20, description="Maximum number of context chunks to retrieve")
     doc_types: list[str] | None = Field(None, description="Optional filter by document type (e.g. pdf, txt)")
     document_ids: list[UUID] | None = Field(None, description="Optional filter by specific document IDs")
+    scope: Literal["all", "documents", "deck", "research"] = Field(
+        "all",
+        description="all: everything you can read · documents: uploaded documents only · "
+                    "deck: documents generated from your deck's catalogue products · "
+                    "research: documents generated from discovery listings",
+    )
+    product_ids: list[UUID] | None = Field(None, max_length=200, description="Restrict to these catalogue products' documents")
+    listing_ids: list[UUID] | None = Field(None, max_length=200, description="Restrict to these discovery listings' documents")
 
 
 class EvidenceSnippet(BaseModel):
@@ -25,6 +33,11 @@ class EvidenceSnippet(BaseModel):
     chunk_index: int = Field(..., description="Index of the chunk in the document")
     content: str = Field(..., description="Exact retrieved text snippet")
     relevance_score: float = Field(..., description="Hybrid search relevance score")
+    source_kind: str = Field("upload", description="upload | catalogue_product | discovery_listing")
+    source_uri: str | None = Field(None, description="Original source: the product page for product documents")
+    section: str | None = Field(None, description="Product document section (overview, specifications, reviews, ...)")
+    product_id: UUID | None = None
+    listing_id: UUID | None = None
 
 
 class Citation(BaseModel):
@@ -32,6 +45,10 @@ class Citation(BaseModel):
     document_title: str = Field(..., description="Title of the verified source document")
     page_number: int | None = Field(None, description="Verified page number")
     claim: str | None = Field(None, description="Claim or statement supported by this source")
+    source_kind: str = "upload"
+    source_uri: str | None = None
+    product_id: UUID | None = None
+    listing_id: UUID | None = None
 
 
 class RAGResponse(BaseModel):

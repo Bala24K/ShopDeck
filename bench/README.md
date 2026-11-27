@@ -231,3 +231,72 @@ During the 240-frame scroll on the 10k and 100k datasets, 2,400 rows were
 loaded in 12 keyset requests. The scroll position is bounded by the rows
 already loaded, so data fetching, not rendering, set the pace. There is no
 non-virtualized baseline in this benchmark.
+
+## 5. Shopping research pipeline (query-driven discovery)
+
+`discovery_bench.py` runs the real pipeline over real HTTP against four
+local mock Shopify storefronts:
+- query interpretation;
+- the Shopify connector, including predictive search and product pages;
+- extraction;
+- persistence;
+- background matching;
+- caching;
+- ranking.
+
+The stores answer in 30 ms ("fast"), 120 ms ("medium") and 350 ms
+("slow"), and one always returns 503 ("failing"). Each has 400 synthetic
+products. Raw data: `results/discovery.json`.
+
+```bash
+python discovery_bench.py            # ~6 min
+```
+
+Configuration:
+- 1 page per retailer: Shopify predictive search returns at most 10 products.
+- Up to 10 product pages per page, 4 fetched in parallel per retailer.
+- The HTTP rate limit is disabled for the mock stores, so the benchmark doesn't measure our own politeness throttle.
+- The per-host connection cap (4) is kept.
+- 2 HTTP retries.
+
+| Measure | Result |
+|---|---|
+| Cold search over 4 retailers, total (24 queries) | p50 **2.33 s**, p95 2.45 s |
+| Time to first result | p50 **0.80 s**, p95 0.96 s |
+| Per-retailer latency including both persistence passes (fast / medium / slow) | p50 1.08 s / 1.42 s / 2.32 s |
+| Connector failure rate (fast / medium / slow / failing) | 0 / 0 / 0 / 1.0 (24 of 24 reported as `failed`; the other retailers' results unaffected) |
+| Results per query | 30 |
+| Duplicates (cold run) | 720 listings returned → 266 rows created |
+| Repeated workload: 150 searches over 12 queries, Zipf-like | cache hit ratio **0.933**; fully cached search p50 **19 ms**; searches with a live fetch p50 2.27 s; 4,500 listings returned, **0** new rows |
+| Ingestion: extraction + upsert, 2,000 listings in 10-listing pages | **89.5 listings/s** (extraction 3.0 s, upsert 19.3 s) |
+| Matching (background job), same 2,000 listings, table holding ~2,300 | **24.9 listings/s** |
+| Concurrent searches, all on the same 4 stores: 1 / 4 / 8 at once | p50 2.15 / 5.97 / 8.37 s; 0.47 / 0.67 / 0.85 searches/s |
+| Memory, one search | tracemalloc peak 1.8 MB; RSS +2.2 MB |
+
+**What the first run found** (fixed, then re-measured):
+- **Results waited for everything.** Results were shown only after every
+  product page and all matching had finished. Results are now shown as
+  soon as the search page is stored, product pages are fetched 4 at a
+  time, and matching is a background job. Cold p50 went from 5.85 s to
+  2.33 s; time to first result from 2.33 s to 0.80 s.
+- **Concurrent searches deadlocked** on `match_decisions` upserts that
+  locked pairs in different orders. Upserts now run in a fixed pair order,
+  inside a job that retries; a regression test covers it.
+- **Matching was slow**: 10 listings/s, mostly identifier lookups and a
+  trigram scan. `EXPLAIN ANALYZE` showed the `%` trigram arm doing a
+  sequential scan in which 916 of 1,146 near-identical laptop titles
+  passed the threshold (about 45 ms), against 3 ms for the HNSW arm.
+  Candidates now come from HNSW plus exact GTIN, with identifiers loaded
+  in one query: 24.9 listings/s.
+- **A registry race:** concurrent first searches raised
+  `unknown connector type 'shopify'`. Fixed with a lock.
+
+**Limits of these numbers:**
+- **Latency is simulated.** The mock stores inject latency with `sleep()`;
+  real retailers add TLS, larger pages, rate limits and variance. The live
+  Shopify runs in `docs/discovery.md` saw about 1.4–1.6 s to first result
+  from India-hosted stores.
+- **The concurrency limit isn't isolated.** The curve flattens because
+  every search hits the same 4 hosts and the HTTP layer caps connections
+  per host at 4. That reading has not been confirmed by an experiment.
+- **One machine, one run.**

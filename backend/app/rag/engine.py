@@ -47,6 +47,43 @@ def get_default_llm_client() -> ResilientLLMClient:
     )
 
 
+SCOPE_KINDS: dict[str, list[str] | None] = {
+    "all": None,
+    "documents": ["upload"],
+    "deck": ["catalogue_product"],
+    "research": ["discovery_listing"],
+}
+
+MAX_ON_DEMAND_SYNC = 120
+
+
+def refresh_scoped_knowledge(db: Session, *, request: RAGQueryRequest, user: User) -> dict | None:
+    """On-demand sync for an explicitly scoped question. Bounded (at most
+    MAX_ON_DEMAND_SYNC sources) and cheap when nothing changed (hash skip).
+    Catalogue products are only synced for their owner (or an admin)."""
+    from sqlalchemy import select
+
+    from app.knowledge.sync import sync_listing_documents, sync_product_documents
+    from app.models.product import Product
+    from app.models.store import Store
+
+    out: dict = {}
+    try:
+        if request.product_ids:
+            q = select(Product.id).join(Store, Store.id == Product.store_id).where(
+                Product.id.in_(request.product_ids[:MAX_ON_DEMAND_SYNC]))
+            if (getattr(user, "role", "user") or "user") != "admin":
+                q = q.where(Store.user_id == user.id)
+            out["products"] = sync_product_documents(db, db.execute(q).scalars().all()).to_dict()
+        if request.listing_ids:
+            out["listings"] = sync_listing_documents(db, request.listing_ids[:MAX_ON_DEMAND_SYNC]).to_dict()
+    except Exception:  # noqa: BLE001 - answer from what is indexed rather than fail the question
+        db.rollback()
+        logger.exception("on-demand knowledge sync failed")
+        out["error"] = "knowledge sync failed; answered from already indexed documents"
+    return out or None
+
+
 class RAGEngine:
     def __init__(self, llm_client: ResilientLLMClient | None = None):
         self.llm_client = llm_client or get_default_llm_client()
@@ -67,7 +104,14 @@ class RAGEngine:
         filters = DocumentSearchFilters(
             doc_types=request.doc_types,
             document_ids=request.document_ids,
+            source_kinds=SCOPE_KINDS.get(request.scope),
+            product_ids=request.product_ids,
+            listing_ids=request.listing_ids,
         )
+        # Scoped to specific products/listings (current results): make sure
+        # their knowledge documents exist and are current before retrieving,
+        # rather than depending on the worker having caught up.
+        knowledge = refresh_scoped_knowledge(db, request=request, user=user)
 
         scored_chunks = search_documents_hybrid(
             db,
@@ -91,6 +135,11 @@ class RAGEngine:
                     chunk_index=sc.chunk.chunk_index,
                     content=sc.chunk.content,
                     relevance_score=sc.score,
+                    source_kind=sc.document.source_kind or "upload",
+                    source_uri=sc.document.source_uri if (sc.document.source_kind or "upload") != "upload" else None,
+                    section=(sc.chunk.metadata_json or {}).get("section"),
+                    product_id=sc.document.product_id,
+                    listing_id=sc.document.listing_id,
                 )
             )
 
@@ -123,6 +172,8 @@ class RAGEngine:
                 "model_used": model_name,
                 "latency_ms": latency_ms,
                 "grounded": raw_result.get("grounded", True),
+                "scope": request.scope,
+                "knowledge_sync": knowledge,
             },
             ip_address=ip_address,
         )

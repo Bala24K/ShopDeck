@@ -426,15 +426,26 @@ Index usage is verified with `EXPLAIN ANALYZE` in `bench/search_bench.py`
 
 ## Security
 
-- **Registration.** Self-registration can't create admins (configurable
-  allow-list; `admin` is always excluded). Admins are created with
-  `python -m app.security.create_admin`.
+- **Registration.** `/auth/register` always creates role `user`; a request
+  asking for any other role gets a 403 and nothing is created. Admins come
+  from `python -m app.security.create_admin`, and researchers from
+  `python -m app.security.set_role`.
 - **JWT secret.** Outside `APP_ENV=development` the API refuses to start
   with the default or a short `JWT_SECRET_KEY`.
-- **Authentication.** Catalogue, saved-item, alert and store routes now
-  resolve the user through the same JWT-aware dependency as the document
-  routes. With `AUTH_REQUIRED=false` (the default) that is still the
-  single default user.
+- **Authentication.** Every user-data route resolves the user through
+  one JWT-aware dependency (`get_current_user_optional`); the SSE streams
+  check `?access_token=` themselves. Without a token the request is
+  refused with 401 whenever `auth_enforced()` is true, which means any
+  `APP_ENV` other than `development`, or `AUTH_REQUIRED=true`. Only a
+  development install with `AUTH_REQUIRED=false` falls back to the shared
+  local default user. `tests/test_auth_enforcement.py` walks every route:
+  each one is either protected (and checked to return 401) or on an
+  explicit public list.
+- **Frontend.** `src/auth/`: the token lives in `localStorage` and is sent
+  as `Authorization: Bearer` on every request (and as `access_token` on
+  EventSource URLs). A 401 clears it. `GET /auth/config` tells the UI
+  whether to show the sign-in screen before anything else. Signing in or
+  out clears all cached data and remounts the app.
 - **Outbound fetches.** The SSRF guard is described under "Ingestion
   throughput".
 - **CORS.** An explicit origin list (`CORS_ORIGINS`); never `*`.

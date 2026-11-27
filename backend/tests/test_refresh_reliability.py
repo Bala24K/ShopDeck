@@ -607,9 +607,14 @@ def test_back_in_stock_alert_is_only_queued_by_a_committed_refresh(db, user, mon
     email_jobs = db.query(Job).filter(Job.job_type == "alert_email").all()
     assert len(email_jobs) == 1 and email_jobs[0].payload["email"] == "me@example.com"
 
+    # Each *committed* refresh also queues one product-knowledge sync (same
+    # outbox); the failed run queued none.
+    knowledge_jobs = db.query(Job).filter(Job.job_type == "knowledge_sync_store").count()
+    assert knowledge_jobs == 2
+
     sent = []
     monkeypatch.setattr("app.alerts.email_service.send_back_in_stock_email", lambda **kw: sent.append(kw))
-    assert Worker(poll_interval=0).drain() == 1
+    assert Worker(poll_interval=0).drain() == 1 + knowledge_jobs
     assert [s["to"] for s in sent] == ["me@example.com"]
 
 

@@ -17,7 +17,7 @@ from app.security.auth import (
     hash_password,
     verify_password,
 )
-from app.security.startup import self_registration_roles
+from app.security.startup import SELF_REGISTRATION_ROLE, auth_enforced
 from app.services.audit_service import log_audit_event
 
 settings = get_settings()
@@ -26,8 +26,11 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 class RegisterRequest(BaseModel):
     email: str = Field(..., min_length=3, max_length=255)
-    password: str = Field(..., min_length=6)
-    role: str = "user"  # "admin", "researcher", "user"
+    password: str = Field(..., min_length=8, max_length=128)
+    # Accepted only so old clients that send role="user" keep working. The
+    # role is never taken from the request: every self-registered account
+    # is "user"; anything else is refused with 403.
+    role: str | None = None
 
 
 class LoginRequest(BaseModel):
@@ -45,13 +48,13 @@ class TokenResponse(BaseModel):
 
 @router.post("/register", response_model=TokenResponse)
 def register_user(payload: RegisterRequest, db: Session = Depends(get_db)):
-    """Registers a new user and returns JWT token. Privileged roles (admin)
-    cannot be self-assigned; see app/security/startup.self_registration_roles."""
-    allowed = self_registration_roles(settings)
-    if payload.role not in allowed:
+    """Registers a new account with role "user" and returns a JWT. Roles are
+    never self-assigned; an administrator grants them with
+    `python -m app.security.set_role`."""
+    if payload.role not in (None, SELF_REGISTRATION_ROLE):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Role {payload.role!r} cannot be self-assigned (allowed: {', '.join(sorted(allowed))})",
+            detail="Roles can't be chosen at registration; every new account is a 'user'.",
         )
     existing = db.query(User).filter(User.email == payload.email).first()
     if existing:
@@ -63,7 +66,7 @@ def register_user(payload: RegisterRequest, db: Session = Depends(get_db)):
     user = User(
         email=payload.email,
         hashed_password=hash_password(payload.password),
-        role=payload.role,
+        role=SELF_REGISTRATION_ROLE,
     )
     db.add(user)
     db.commit()
@@ -115,6 +118,12 @@ def login_user(payload: LoginRequest, db: Session = Depends(get_db)):
         email=user.email,
         role=user.role,
     )
+
+
+@router.get("/config")
+def auth_config():
+    """Public: tells the frontend whether it must sign in before using the app."""
+    return {"auth_required": auth_enforced(settings)}
 
 
 @router.get("/me")

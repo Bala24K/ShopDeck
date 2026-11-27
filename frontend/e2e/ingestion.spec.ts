@@ -33,6 +33,20 @@ test.describe.serial("ingestion workflow", () => {
     await expect(page.getByRole("button", { name: /^Eclipse Oversized Tee from / })).toBeVisible();
   });
 
+  test("questions about the search results are answered from the products' generated documents", async ({ page }) => {
+    await page.goto("/");
+    await page.getByPlaceholder("What are you looking for?").fill("tee");
+    await expect(page.getByRole("button", { name: /^Eclipse Oversized Tee from / })).toBeVisible();
+    const panel = page.getByTestId("ask-panel");
+    await panel.getByRole("textbox").fill("Which tee is heavyweight cotton with a graphic print?");
+    await panel.getByRole("button", { name: "Ask" }).click();
+    const answer = panel.getByTestId("grounded-answer");
+    await expect(answer).toContainText("Grounded in", { timeout: 15_000 });
+    await expect(answer).toContainText("Eclipse Oversized Tee");
+    await expect(answer).toContainText("heavyweight cotton");
+    await expect(answer.getByRole("link", { name: /Eclipse Oversized Tee/ }).first()).toHaveAttribute("href", /\/products\/eclipse-oversized-tee$/);
+  });
+
   test("operations dashboard shows the completed job and the refresh run", async ({ page }) => {
     await page.goto("/#/operations");
     await expect(page.getByRole("heading", { name: "Ingestion operations" })).toBeVisible();

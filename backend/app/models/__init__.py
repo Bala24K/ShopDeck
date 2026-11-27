@@ -5,6 +5,10 @@ from app.models.engagement import SavedProduct, Alert, AlertCondition
 from app.models.document import Document, DocumentChunk
 from app.models.audit import AuditLog
 from app.models.job import Job, JobStatus, WorkerHeartbeat
+from app.models.discovery import (
+    Category, Retailer, CanonicalProduct, Listing, ListingVariant, AttributeObservation, PriceObservation,
+    Review, ReviewEvidence, MatchDecision, QueryCache, ResearchSession, ShortlistItem,
+)
 
 __all__ = [
     "User",
@@ -14,4 +18,6 @@ __all__ = [
     "Document", "DocumentChunk",
     "AuditLog",
     "Job", "JobStatus", "WorkerHeartbeat",
+    "Category", "Retailer", "CanonicalProduct", "Listing", "ListingVariant", "AttributeObservation", "PriceObservation",
+    "Review", "ReviewEvidence", "MatchDecision", "QueryCache", "ResearchSession", "ShortlistItem",
 ]

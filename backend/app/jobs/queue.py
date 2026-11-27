@@ -95,6 +95,7 @@ def enqueue(
     resource_id: str | None = None,
     max_attempts: int | None = None,
     commit: bool = True,
+    delay_seconds: float | None = None,
 ) -> tuple[Job, bool]:
     """
     Insert a pending job. With an idempotency_key, at most one *active*
@@ -104,7 +105,11 @@ def enqueue(
 
     `commit=False` lets a caller enqueue inside its own transaction — the
     transactional-outbox pattern used for back-in-stock emails.
+
+    `delay_seconds` schedules the job for later (run_after = now + delay),
+    computed on the database clock like every other queue timestamp.
     """
+    run_after = DB_NOW if not delay_seconds else func.timezone("utc", func.now()) + timedelta(seconds=float(delay_seconds))
     for _ in range(3):  # tolerate the active job finishing between INSERT and SELECT
         stmt = pg_insert(Job).values(
             id=uuid.uuid4(),
@@ -117,7 +122,7 @@ def enqueue(
             payload_blob=payload_blob,
             attempts=0,
             max_attempts=max_attempts or settings.job_default_max_attempts,
-            run_after=DB_NOW,
+            run_after=run_after,
             idempotency_key=idempotency_key,
             created_at=DB_NOW,
             updated_at=DB_NOW,

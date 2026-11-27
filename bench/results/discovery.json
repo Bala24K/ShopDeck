@@ -1,0 +1,180 @@
+{
+  "environment": {
+    "timestamp_utc": "2026-11-12T13:25:04Z",
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.2",
+    "cpu": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "logical_cpus": 16,
+    "physical_cpus": 10,
+    "ram_gb": 15.7,
+    "postgres": "16.15 (Debian 16.15-1.pgdg12+2)",
+    "pgvector": "0.8.7",
+    "postgres_settings": {
+      "shared_buffers": "128MB",
+      "work_mem": "4MB",
+      "effective_cache_size": "4GB",
+      "max_parallel_workers_per_gather": "2"
+    },
+    "database_host": "docker-compose.test.yml container (pgvector/pgvector:pg16, tmpfs data dir)"
+  },
+  "config": {
+    "retailers": {
+      "fast": "30 ms/request",
+      "medium": "120 ms/request",
+      "slow": "350 ms/request",
+      "failing": "HTTP 503"
+    },
+    "detail_fetch_limit": 10,
+    "page_size": "10 (Shopify predictive search maximum)",
+    "max_pages": 1,
+    "http_rate_limit_per_host": "disabled for mock stores",
+    "http_retries": 2
+  },
+  "A_cold_search": {
+    "listings_returned_total": 720,
+    "listing_rows_created": 266,
+    "queries": 24,
+    "total_ms": {
+      "n": 24,
+      "p50": 2333.0,
+      "p95": 2448.9,
+      "mean": 2324.8,
+      "max": 2609.6
+    },
+    "time_to_first_result_ms": {
+      "n": 24,
+      "p50": 804.7,
+      "p95": 961.0,
+      "mean": 826.2,
+      "max": 1037.4
+    },
+    "per_retailer_latency_ms": {
+      "fast": {
+        "n": 24,
+        "p50": 1078.2,
+        "p95": 1209.4,
+        "mean": 1073.6,
+        "max": 1319.5
+      },
+      "medium": {
+        "n": 24,
+        "p50": 1415.4,
+        "p95": 1544.9,
+        "mean": 1410.5,
+        "max": 1553.7
+      },
+      "slow": {
+        "n": 24,
+        "p50": 2320.6,
+        "p95": 2419.4,
+        "mean": 2311.6,
+        "max": 2595.0
+      },
+      "failing": {}
+    },
+    "results_per_query": {
+      "n": 24,
+      "p50": 30.0,
+      "p95": 30.0,
+      "mean": 30,
+      "max": 30
+    },
+    "retailer_outcomes": {
+      "fast": {
+        "ok": 24
+      },
+      "medium": {
+        "ok": 24
+      },
+      "slow": {
+        "ok": 24
+      },
+      "failing": {
+        "failed": 24
+      }
+    },
+    "connector_failure_rate": {
+      "fast": 0.0,
+      "medium": 0.0,
+      "slow": 0.0,
+      "failing": 1.0
+    }
+  },
+  "B_ingestion": {
+    "listings": 2000,
+    "batch_size": 10,
+    "ingest_listings_per_s": 89.5,
+    "seconds_by_stage": {
+      "extract": 3.03,
+      "upsert": 19.33
+    },
+    "matching_listings_per_s": 24.9,
+    "matching_s": 80.35,
+    "note": "ingest = extraction + upsert (search path); matching = background job"
+  },
+  "C_workload": {
+    "searches": 150,
+    "distinct_queries": 12,
+    "distribution": "Zipf-like (weight 1/rank)",
+    "retailer_pages": 450,
+    "cache_hits": 420,
+    "cache_hit_ratio": 0.933,
+    "all_cached_search_ms": {
+      "n": 140,
+      "p50": 19.3,
+      "p95": 29.4,
+      "mean": 20.4,
+      "max": 35.5
+    },
+    "searches_with_live_fetch_ms": {
+      "n": 10,
+      "p50": 2265.5,
+      "p95": 2451.3,
+      "mean": 2285.2,
+      "max": 2465.2
+    },
+    "listings_returned": 4500,
+    "new_listing_rows": 0,
+    "duplicate_rate": 1.0,
+    "note": "duplicate_rate = share of returned listings that did NOT create a new row (already stored)"
+  },
+  "D_concurrency": {
+    "1": {
+      "searches": 3,
+      "latency_ms": {
+        "n": 3,
+        "p50": 2151.9,
+        "p95": 2167.5,
+        "mean": 2147.8,
+        "max": 2169.2
+      },
+      "searches_per_s": 0.47
+    },
+    "4": {
+      "searches": 12,
+      "latency_ms": {
+        "n": 12,
+        "p50": 5972.7,
+        "p95": 6229.4,
+        "mean": 5494.7,
+        "max": 6240.5
+      },
+      "searches_per_s": 0.67
+    },
+    "8": {
+      "searches": 24,
+      "latency_ms": {
+        "n": 24,
+        "p50": 8369.8,
+        "p95": 9417.3,
+        "mean": 7487.7,
+        "max": 9577.7
+      },
+      "searches_per_s": 0.85
+    }
+  },
+  "E_memory": {
+    "tracemalloc_peak_mb_one_search": 1.79,
+    "rss_growth_mb_one_search": 2.2
+  }
+}

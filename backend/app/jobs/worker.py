@@ -184,7 +184,23 @@ def main(argv=None) -> None:
 
     signal.signal(signal.SIGINT, request_stop)
     signal.signal(signal.SIGTERM, request_stop)
+    _ensure_discovery_schedule()
     worker.run_forever()
+
+
+def _ensure_discovery_schedule() -> None:
+    """Keep exactly one pending discovery revalidation tick (idempotent; a
+    lost tick is recreated whenever a worker starts)."""
+    try:
+        from app.database.session import SessionLocal
+        from app.discovery import revalidation
+        from app.services.current_user import get_or_create_default_user
+
+        with SessionLocal() as s:
+            if revalidation.ensure_scheduled(s, get_or_create_default_user(s).id, delay_seconds=60):
+                logger.info("scheduled discovery revalidation")
+    except Exception:  # noqa: BLE001 - scheduling must never stop the worker from starting
+        logger.warning("could not schedule discovery revalidation", exc_info=True)
 
 
 if __name__ == "__main__":

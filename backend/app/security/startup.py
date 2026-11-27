@@ -25,7 +25,11 @@ def validate_security_settings(settings: Settings) -> None:
         )
 
 
-def self_registration_roles(settings: Settings) -> set[str]:
-    roles = {r.strip() for r in settings.self_registration_roles.split(",") if r.strip()}
-    roles.discard("admin")  # never self-assignable, regardless of configuration
-    return roles or {"user"}
+SELF_REGISTRATION_ROLE = "user"  # the only role /auth/register can create
+
+
+def auth_enforced(settings: Settings) -> bool:
+    """True when every user-data request must carry a valid token. The
+    anonymous default-user fallback exists only for local development, and
+    only when AUTH_REQUIRED is off; any other APP_ENV always enforces."""
+    return bool(settings.auth_required) or settings.app_env.lower() != "development"

@@ -27,6 +27,8 @@ Strict Rules:
 3. DO NOT invent citations. Only cite source numbers that appear in the context.
 4. If the context does not contain the answer, say "Based on the provided documents, I could not find information regarding..."
 5. Do not extrapolate or fabricate unsupported claims.
+6. Product sources describe real listings. Name the product when you use one, quote prices and specs exactly
+   as the source gives them, and treat anything marked "not verified" as unconfirmed.
 """
 
 
@@ -64,6 +66,7 @@ class ResilientLLMClient:
                 "document_title": e.document_title,
                 "page_number": e.page_number,
                 "content": e.content,
+                "source_kind": e.source_kind,
             }
             for e in evidence
         ]
@@ -159,6 +162,10 @@ class ResilientLLMClient:
                         document_title=ev.document_title,
                         page_number=ev.page_number,
                         claim=claim_text,
+                        source_kind=ev.source_kind,
+                        source_uri=ev.source_uri if ev.source_kind != "upload" else None,
+                        product_id=ev.product_id,
+                        listing_id=ev.listing_id,
                     )
                 )
             else:

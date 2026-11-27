@@ -1,8 +1,9 @@
-import { Heart, Sparkles } from "lucide-react";
+import { Heart, LogIn, LogOut, Sparkles } from "lucide-react";
+import { useAuth } from "../auth/AuthContext";
 import { Pinwheel } from "./mascot/Pinwheel";
 import { useLiveState } from "../context/LiveContext";
 
-export type View = "deck" | "operations" | "catalogue";
+export type View = "deck" | "operations" | "catalogue" | "research";
 
 interface HeaderProps {
   storeCount: number;
@@ -16,12 +17,14 @@ interface HeaderProps {
 
 const TABS: { view: View; label: string }[] = [
   { view: "deck", label: "Deck" },
+  { view: "research", label: "Research" },
   { view: "catalogue", label: "Catalogue" },
   { view: "operations", label: "Operations" },
 ];
 
 export function Header({ storeCount, maxStores, savedCount, onOpenSaved, onOpenRAG, view, onNavigate }: HeaderProps) {
   const live = useLiveState();
+  const auth = useAuth();
   return (
     <header className="flex flex-wrap items-center justify-between gap-3 py-6">
       <div className="flex items-center gap-2.5">
@@ -83,6 +86,27 @@ export function Header({ storeCount, maxStores, savedCount, onOpenSaved, onOpenR
             </span>
           )}
         </button>
+
+        {auth.user ? (
+          <button
+            onClick={auth.signOut}
+            title={`Signed in as ${auth.user.email}`}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-secondary-tint)] transition-colors cursor-pointer"
+          >
+            <LogOut size={16} aria-hidden="true" />
+            <span className="hidden md:inline max-w-[12rem] truncate" aria-hidden="true">{auth.user.email}</span>
+            <span className="sr-only">Sign out ({auth.user.email})</span>
+          </button>
+        ) : !auth.required && (
+          <button
+            onClick={auth.openSignIn}
+            title="Local mode: you're using the shared default account. Sign in to use your own."
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-secondary-tint)] transition-colors cursor-pointer"
+          >
+            <LogIn size={16} aria-hidden="true" />
+            <span>Sign in</span>
+          </button>
+        )}
       </div>
     </header>
   );

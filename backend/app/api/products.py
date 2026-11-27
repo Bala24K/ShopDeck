@@ -8,8 +8,8 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 from sqlalchemy import func, literal, or_, select, text, tuple_
 from sqlalchemy.orm import Session, selectinload
 
@@ -23,6 +23,26 @@ from app.search.hybrid import search_products
 from app.security.auth import get_current_user_optional
 
 router = APIRouter(tags=["products"])
+
+
+class ProductAskBody(BaseModel):
+    question: str = Field(min_length=2, max_length=2000)
+    top_k: int = Field(6, ge=1, le=20)
+    product_ids: list[UUID] | None = Field(default=None, max_length=200,
+                                           description="Restrict to these products, e.g. the current search results")
+
+
+@router.post("/products/ask")
+def ask_about_products(body: ProductAskBody, request: Request, db: Session = Depends(get_db),
+                       user: User = Depends(get_current_user_optional)):
+    """RAG over the knowledge documents generated from your deck's
+    catalogue. Without product_ids it searches the whole deck; with them,
+    only those products (synced first, so the answer reflects current data)."""
+    from app.api.rag import rag_engine
+    from app.rag.schemas import RAGQueryRequest
+
+    req = RAGQueryRequest(question=body.question, top_k=body.top_k, scope="deck", product_ids=body.product_ids)
+    return rag_engine.ask(db, request=req, user=user, ip_address=request.client.host if request.client else None)
 
 
 @router.get("/search", response_model=SearchResponse)

@@ -1,11 +1,28 @@
 # ShopDeck
 
-A personal shop-curation and cross-store search tool. You choose up to 8
-stores for your deck; ShopDeck parses their catalogues, lets you search
-across all of them at once, save things, and get emailed when an
-out-of-stock item you're watching comes back — then hands you off cleanly
-to the original merchant to actually buy it. No cart, no checkout, no
-marketplace — that's deliberately out of scope.
+A shop-curation and shopping-research tool with two modes:
+
+- **Deck.** Choose up to 8 stores. ShopDeck parses their catalogues so you
+  can search all of them at once, save things, and get an email when an
+  out-of-stock item comes back.
+- **Research.** Describe a product in plain language, for example
+  "comfortable daily running shoes under ₹5,000". ShopDeck works out the
+  category and your requirements, asks suitable retailers targeted
+  questions without downloading their catalogues, checks and normalises
+  what comes back, and ranks it against your requirements. Every result
+  comes with evidence, drawbacks and a source link. See
+  [`docs/discovery.md`](docs/discovery.md).
+
+Both modes feed the same **grounded Q&A (RAG)**. Every catalogue product
+and every research listing is turned into a structured document (overview,
+specifications, variants, description, reviews), chunked, embedded and
+indexed automatically, so you can ask "which of these is linen and in stock
+in L?" about the results you're looking at. Answers quote only what was
+collected and cite the product page. See
+[Product knowledge](#product-knowledge-deck-and-research-feed-rag).
+
+Either way, it hands you off to the original merchant to buy. No cart, no
+checkout, no marketplace: that's deliberately out of scope.
 
 See `docs/architecture.md` for a deeper look at the connector and search
 design; the original V1 roadmap this was built against covered scope,
@@ -24,10 +41,31 @@ is in [`bench/README.md`](bench/README.md); nothing here is an estimate.
 | **Outbound fetching** | Tested | SSRF guard (every redirect hop), per-host token-bucket rate limit and concurrency cap, retries for 429/5xx honouring `Retry-After`, bounded concurrent JSON-LD crawl. |
 | **Hybrid product search** | Tested + benchmarked | Generated `tsvector` + GIN, `pg_trgm`, pgvector HNSW, RRF fusion, all filters in SQL, no N+1 (asserted), keyset-paginated catalogue API. Index use checked with `EXPLAIN ANALYZE`. |
 | **Document ingestion / hybrid search / RAG** | Tested | TXT/MD/PDF connectors, chunking, RBAC enforced in SQL, grounded `/ask` with citation validation, mock-LLM fallback. Embedding model tracked per vector; dimension mismatches rejected up front. |
+| **Product knowledge (deck + research → RAG)** | Tested (backend + Vitest + Playwright) | Catalogue products and discovery listings become RAG documents automatically: durable jobs after each committed store refresh and each search, plus an on-demand sync before a scoped question. Section-aware chunking with contextual headers, content-hash skip, delisted products removed, owner-only deck documents. Ask panels on deck search results and research results; citations link to the product page. |
 | **Live operations UI** | Tested (Vitest + Playwright) | TanStack Query, SSE with reconnect/resume and a polling fallback, ingestion dashboard (jobs, retries, refresh history, throughput), virtualized 100k-row catalogue table with server-side sort/filter, accessible dialogs and keyboard navigation. |
 | **Observability** | Tested | JSON logs with request and job ids, `/livez` and `/readyz`, Prometheus metrics (HTTP and search latency, job outcomes and duration, queue depth and age, ingestion rate, DB pool). |
+| **Shopping research: query interpretation** | Tested | Deterministic parser (no LLM needed). Recognises the category, reads hard requirements and preferences, normalises units and rupee amounts, maps intended use to preferences and quality words to evidence wishes, and reports ambiguities. Requirements can be edited and are re-validated against the category schema. The optional LLM only suggests, and suggestions need confirmation. |
+| **Shopping research: category schemas** | Tested | 5 categories (T-shirts, laptops, monitors, running shoes, office chairs) defined in code, with inheritance, versioning and a hash lock. Adding a category needs no migration. |
+| **Shopping research: retrieval pipeline** | Tested + benchmarked | Concurrent retailers under one deadline, Postgres cache (fresh, stale and failed), results streamed over SSE as they arrive, partial failure, cancellation, idempotent persistence, price history recorded only on change, durable jobs for matching, reviews and revalidation. |
+| **Shopping research: extraction, matching, ranking, reviews** | Tested | Every value stored with its source and method; guesses never count as verified. Conservative product matching with manual correction. A ranking profile per category with explanations and drawbacks. Quality is scored only from evidence. Review themes always quote the review exactly. |
+| **Shopping research: retailers** | Shopify: live-tested · Flipkart: mock-tested only · Amazon: unsupported | See "Supported retailers" below. |
+| **Research UI** | Tested (Vitest + Playwright) | Editable requirement chips, retailer status strip, progressive results, comparison columns that change with the category, evidence and quotes, shortlist and history. |
+| **Category evaluation** | Implemented, small, draft labels | Fashion, electronics and footwear suites. The labels are mine and not independently verified, and I used them to find bugs, so they are a regression baseline, not an accuracy claim. |
 | **Retrieval evaluation** | Implemented, small | `app/evaluation/` runs a deterministic harness over **3 documents and 4 queries** with the mock LLM. It is a regression check, not evidence of retrieval quality. |
-| **Test suite** | 194 backend · 16 Vitest · 5 Playwright, all passing | Database tests run only against an isolated, disposable PostgreSQL (see Tests). |
+| **Authentication** | Tested (backend + Vitest + Playwright) | JWT on every user-data endpoint, enforced outside development (anonymous shared account only in local dev). Registration always creates `user`. Sign-in/registration UI; token sent on every request and SSE stream. A route-walking test fails on any endpoint that is neither protected nor explicitly public. |
+| **Test suite** | 427 backend (incl. 2 opt-in live) · 37 Vitest · 11 Playwright | Database tests run only against an isolated, disposable PostgreSQL (see Tests). Live retailer tests are opt-in and never part of CI. |
+
+## Supported retailers (shopping research)
+
+| Status | Retailer | Details |
+|---|---|---|
+| **Fully implemented and tested (live)** | Shopify storefronts (`shopify`) | Predictive search is live-tested against two Indian merchants with an opt-in test. The store is enabled only when robots.txt allows it. |
+| **Implemented, mock-tested only** | Shopify product pages and JSON-LD reviews | The live stores answered our bot with HTTP 429, which ShopDeck honours: it waits out the cool-down and keeps the search-level data. |
+| **Implemented, mock-tested only, awaiting credentials** | Flipkart Affiliate API (`flipkart_affiliate`) | Built from the published API docs. Set `FLIPKART_AFFILIATE_ID` and `FLIPKART_AFFILIATE_TOKEN`, then verify field names against a real response. |
+| **Partially implemented** | Laptop discovery | The pipeline, schema and ranking are tested with fixtures and the mock storefront, but no permitted live laptop source is configured. |
+| **Unsupported, awaiting approval** | Amazon India (`amazon_creators`) | Placeholder. Needs Creators API access through an approved Associates account. No scraping, by design. |
+
+Add a store with `python -m app.discovery.admin add-shopify https://store.example --categories apparel,footwear`.
 
 ## v1.5 visual system
 
@@ -77,8 +115,22 @@ Config lives in `backend/app/config.py` and an optional `backend/.env`
 - `INGEST_WRITE_PATH`;
 - `ALLOW_PRIVATE_NETWORK_FETCH` (keep it `false` outside local dev).
 
-Admins can't self-register. Create one with
-`python -m app.security.create_admin you@example.com`.
+Registration (`POST /auth/register`, or "Create an account" in the UI)
+always creates an ordinary `user`. The role is never taken from the
+request, and asking for one is refused with 403. To grant roles:
+- `python -m app.security.create_admin you@example.com` creates an admin;
+- `python -m app.security.set_role someone@example.com researcher` grants
+  `researcher`.
+
+**Authentication.** In production (`APP_ENV` other than `development`),
+every endpoint that reads or writes user data (stores, products, search,
+saved items, alerts, jobs, documents, RAG, research sessions, live events)
+needs a bearer token. The frontend shows a sign-in screen and sends the
+token on every request. In local development without `AUTH_REQUIRED=true`,
+requests without a token use a shared local account instead; you can still
+sign in from the header to use a private one. Some endpoints are public by
+design (health, sign-in and shared research data). See "Remaining security
+issues".
 
 ### Frontend
 
@@ -169,7 +221,13 @@ cd ../frontend
 npx tsc -p tsconfig.app.json --noEmit && npx oxlint
 npm test                  # Vitest + React Testing Library
 npx playwright install chromium
-npm run test:e2e          # Playwright: real API + worker + mock store, on the test database
+npm run test:e2e          # Playwright: real API + worker + mock stores, on the test database
+
+# 5. Optional: live retailer tests (real network, a few requests per store)
+cd ../backend && LIVE_RETAILER_TESTS=1 pytest tests/test_discovery_live.py -v -s
+
+# 6. Category evaluation suites (no database)
+python -m app.evaluation.discovery_eval
 
 # Done: stopping the container discards all test data
 docker compose -f docker-compose.test.yml down
@@ -208,7 +266,15 @@ python -m app.evaluation.evaluator
 ### Quick API Validation
 
 ```bash
-# 1. Ask RAG across ingested enterprise documents
+# 0. Ask about products (documents generated from your deck / a research session)
+curl -X POST http://127.0.0.1:8000/products/ask \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Which of these is cotton and in stock?"}'
+curl -X POST http://127.0.0.1:8000/discover/search/<session_id>/ask \
+  -H "Content-Type: application/json" \
+  -d '{"question": "What do reviewers say about sizing?"}'
+
+# 1. Ask RAG across everything you can read (scope: all | documents | deck | research)
 curl -X POST http://127.0.0.1:8000/ask \
   -H "Content-Type: application/json" \
   -d '{"question": "What indexing methods does pgvector support?", "top_k": 3}'
@@ -221,6 +287,54 @@ curl -X POST http://127.0.0.1:8000/documents/ingest-text \
 # 3. Hybrid search over documents (full-text + pgvector)
 curl "http://127.0.0.1:8000/search/documents?query=pgvector"
 ```
+
+## Product knowledge: deck and research feed RAG
+
+Before this, the RAG pipeline could only see documents someone uploaded by
+hand. The deck and research modes collected detailed product data that RAG
+never saw, so it had nothing useful to answer from. Now product data *is*
+RAG's input:
+
+```
+store refresh commits ──outbox──> knowledge_sync_store job ──┐
+discovery search / review fetch / revalidation ──> knowledge_sync_listings job ──┤
+                                                                                 ▼
+              app/knowledge/builder.py: one document per product or listing, in sections
+                (overview · specifications with provenance · variants · description · reviews · review themes)
+                                                                                 ▼
+          section-aware chunks with a "<product> · <store> · <section>" header ─> embeddings ─> documents / document_chunks
+                                                                                 ▼
+  /products/ask (deck results) · /discover/search/{id}/ask (research results) · /ask (scope: all | documents | deck | research)
+```
+
+- **Only collected data goes in.** Missing fields are left out, not filled
+  in. A spec ShopDeck inferred from free text is written as "inferred from
+  the description, not verified". Duplicate reviews are left out and burst
+  reviews are labelled.
+- **Chunking keeps structure.** A chunk never spans two sections. Each one
+  starts with a header naming the product, store and section, so a
+  retrieved passage like "Price: ₹799." is still attributable. Long
+  descriptions and review sets go through the same overlapping
+  `TextChunker` as uploads.
+- **Kept in sync.** Each document is upserted on its source row
+  (`documents.product_id` / `listing_id`, unique, `ON DELETE CASCADE`). An
+  unchanged product isn't re-chunked or re-embedded (content hash). Delisted
+  products lose their document; removing a store removes all of its
+  documents. If embedding fails, the chunks are stored for lexical search
+  and retried on the next sync.
+- **Fresh at question time.** A scoped question (current results) first
+  syncs those products, at most 120 and cheap when nothing changed, so it
+  never depends on the worker having caught up.
+- **Permissions.** Deck documents are visible only to the deck's owner.
+  Research listing documents are shared, like the discovery tables.
+  Generated documents can't be deleted through `/documents`, because they
+  would just be rebuilt (HTTP 409).
+- **Existing data:** run `python -m app.knowledge.backfill` once after
+  upgrading. New refreshes and searches are synced automatically.
+
+Code: `backend/app/knowledge/`. Migration: `a3c5e7f9b1d2`. Tests:
+`tests/test_knowledge_builder.py`, `tests/test_knowledge_sync.py`,
+`frontend/src/components/knowledge/knowledge.test.tsx`, and both e2e specs.
 
 ## v2: proving the abstraction generalizes
 
@@ -266,6 +380,7 @@ keep, say, a Shopping Deck and a Developer Deck fully separate.
 ## Architecture notes
 
 See [`docs/architecture.md`](docs/architecture.md):
+- shopping research: [`docs/discovery.md`](docs/discovery.md);
 - connector and fetch-completeness contract;
 - refresh transactions and concurrency;
 - the durable job queue and its delivery guarantees;
@@ -291,23 +406,41 @@ See [`docs/architecture.md`](docs/architecture.md):
   models plug in via `EMBEDDING_PROVIDER`; the vector columns are fixed at
   256 dimensions.
 - **The retrieval evaluation is tiny.** It uses 3 documents and 4 queries.
+- **Shopping research** has its own list of limitations in
+  [`docs/discovery.md`](docs/discovery.md#known-limitations). The main
+  ones:
+  - Shopify predictive search returns at most 10 products per query;
+  - there is no live laptop source;
+  - the evaluation labels haven't been independently verified;
+  - the SSE event log lives in one process.
 - **Large indexes are built inside migrations.** Building an index takes a
   write lock; on a large production table you would build it with
   `CREATE INDEX CONCURRENTLY` outside a transaction.
 
 ## Remaining security issues
 
-- **Auth is off by default.** `AUTH_REQUIRED=false` keeps the single-user
-  development mode: unauthenticated requests act as the default user. Set
-  `AUTH_REQUIRED=true` for any shared deployment. The frontend has no login
-  screen yet.
-- **`researcher` is self-assignable** by default
-  (`SELF_REGISTRATION_ROLES=user,researcher`), and it grants access to
-  researcher-restricted documents. Narrow it to `user` for open
-  registration.
-- **DNS rebinding.** The SSRF guard resolves DNS separately from the HTTP
-  connection, so a rebinding attacker with a very short TTL could race it.
-  A full fix needs connect-time IP pinning.
+- **Local development has an anonymous mode, on purpose.** With
+  `APP_ENV=development` (the default, including `docker compose up`) and
+  `AUTH_REQUIRED=false`, a request without a token acts as one shared local
+  account. That is how a personal install works with no login. Anyone who
+  can reach that API can use that account, so never expose a development
+  install. Any other `APP_ENV`, or `AUTH_REQUIRED=true`, requires a token on
+  every user-data endpoint, and the UI shows a sign-in screen.
+- **Not every endpoint needs a token, by design.** Health checks,
+  `/metrics`, sign-in and registration, and the shared research data
+  (category schemas, retailers, listings, match decisions) are public. The
+  exact list is `PUBLIC` in `tests/test_auth_enforcement.py`; that test
+  fails if a new endpoint is neither protected nor on the list. Restrict
+  `/metrics` at the network level.
+- **The token is kept in `localStorage`.** An XSS bug in the frontend could
+  read it. There's no refresh token; tokens last `JWT_EXPIRE_MINUTES`
+  (default 24 h) and can't be revoked before then, except by rotating
+  `JWT_SECRET_KEY`.
+- **DNS rebinding: fixed.** Connections now go to the IP address that was
+  validated at connect time (`_ValidatingBackend`, using an httpcore
+  internal). If a future httpcore version moves that internal, only the
+  earlier per-request check remains, and a test detects it
+  (`fetcher.pinned`).
 - **SSE tokens in the URL.** EventSource can't send headers, so the stream
   accepts `?access_token=`. Tokens in URLs can end up in proxy logs; use
   HTTPS and short-lived tokens.

@@ -399,7 +399,10 @@ def test_worker_process_killed_mid_refresh_is_recovered(db, user, monkeypatch):
             time.sleep(0.2)
         assert expired
 
-        assert Worker(poll_interval=0).drain() == 1
+        # the recovered refresh, then the product-knowledge sync it queued on commit
+        assert Worker(poll_interval=0).drain() == 2
+        knowledge = db.execute(select(Job).where(Job.job_type == "knowledge_sync_store")).scalars().all()
+        assert len(knowledge) == 1 and knowledge[0].status == JobStatus.COMPLETED
 
         j = job(db, job_id)
         assert j.status == JobStatus.COMPLETED and j.attempts == 2

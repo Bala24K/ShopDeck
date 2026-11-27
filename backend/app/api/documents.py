@@ -156,16 +156,21 @@ def ingest_raw_text(
 
 @router.get("")
 def list_documents(
+    source_kind: str | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_optional),
 ):
-    """Lists documents accessible to the requesting user."""
+    """Lists documents accessible to the requesting user. `source_kind`
+    filters to upload | catalogue_product | discovery_listing."""
     user_role = getattr(current_user, "role", "user") or "user"
+    query = db.query(Document)
+    if source_kind:
+        query = query.filter(Document.source_kind == source_kind)
     if user_role == "admin":
-        docs = db.query(Document).all()
+        docs = query.all()
     else:
         docs = (
-            db.query(Document)
+            query
             .filter(
                 (Document.user_id == current_user.id)
                 | (Document.allowed_roles.any(user_role))
@@ -183,6 +188,10 @@ def list_documents(
             "chunk_count": len(d.chunks),
             "allowed_roles": d.allowed_roles,
             "created_at": d.created_at.isoformat(),
+            "source_kind": d.source_kind,
+            "source_uri": d.source_uri if d.source_kind != "upload" else None,
+            "product_id": str(d.product_id) if d.product_id else None,
+            "listing_id": str(d.listing_id) if d.listing_id else None,
         }
         for d in docs
     ]
@@ -214,6 +223,9 @@ def get_document(
         "allowed_roles": doc.allowed_roles,
         "chunk_count": len(doc.chunks),
         "created_at": doc.created_at.isoformat(),
+        "source_kind": doc.source_kind,
+        "product_id": str(doc.product_id) if doc.product_id else None,
+        "listing_id": str(doc.listing_id) if doc.listing_id else None,
     }
 
 
@@ -231,6 +243,12 @@ def delete_document(
     user_role = getattr(current_user, "role", "user") or "user"
     if user_role != "admin" and doc.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Permission denied to delete this document")
+    if doc.source_kind != "upload":
+        raise HTTPException(
+            status_code=409,
+            detail="This document is generated from product data and is rebuilt automatically; "
+                   "remove the store (or the product) instead.",
+        )
 
     db.delete(doc)
     db.commit()

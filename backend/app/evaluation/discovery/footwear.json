@@ -1,0 +1,289 @@
+{
+  "category": "footwear.athletic.running_shoes",
+  "status": "draft: labels written by the implementer from the listing text; pending independent human verification",
+  "verified_by": null,
+  "notes": "Listings f-c1..f-c3 are titles seen in a live Campus Shoes predictive-search response; others are constructed.",
+  "queries": [
+    {
+      "text": "Find comfortable daily running shoes under ₹5,000.",
+      "category": "footwear.athletic.running_shoes",
+      "constraints": [],
+      "budget_max": 5000,
+      "qualities": [
+        "comfort"
+      ]
+    },
+    {
+      "text": "Find comfortable running shoes for daily road running under ₹5,000.",
+      "category": "footwear.athletic.running_shoes",
+      "constraints": [
+        [
+          "terrain",
+          "eq",
+          "road",
+          true
+        ]
+      ],
+      "budget_max": 5000,
+      "qualities": [
+        "comfort"
+      ]
+    },
+    {
+      "text": "trail running shoes with water resistant upper",
+      "category": "footwear.athletic.running_shoes",
+      "constraints": [
+        [
+          "terrain",
+          "eq",
+          "trail",
+          true
+        ],
+        [
+          "water_resistant",
+          "is_true",
+          null,
+          true
+        ]
+      ],
+      "budget_max": null,
+      "qualities": []
+    },
+    {
+      "text": "lightweight stability running shoes under 250 g",
+      "category": "footwear.athletic.running_shoes",
+      "constraints": [
+        [
+          "support",
+          "eq",
+          "stability",
+          true
+        ],
+        [
+          "weight_g",
+          "lte",
+          250.0,
+          true
+        ]
+      ],
+      "budget_max": null,
+      "qualities": []
+    },
+    {
+      "text": "max cushioning marathon shoes",
+      "category": "footwear.athletic.running_shoes",
+      "constraints": [
+        [
+          "cushioning",
+          "eq",
+          "max",
+          true
+        ]
+      ],
+      "budget_max": null,
+      "qualities": []
+    },
+    {
+      "text": "shoes under 3000",
+      "category": "footwear",
+      "constraints": [],
+      "budget_max": 3000,
+      "qualities": []
+    }
+  ],
+  "units": [
+    {
+      "text": "8 mm drop",
+      "dimension": "length",
+      "value": 8.0
+    },
+    {
+      "text": "265 g",
+      "dimension": "mass",
+      "value": 265.0
+    },
+    {
+      "text": "0.3 kg",
+      "dimension": "mass",
+      "value": 300.0
+    },
+    {
+      "text": "₹4,999",
+      "money": 4999
+    }
+  ],
+  "listings": [
+    {
+      "id": "f-c1",
+      "title": "TRASKO White Men's Running Shoes",
+      "expected_category": "footwear.athletic.running_shoes",
+      "expected": {}
+    },
+    {
+      "id": "f-c2",
+      "title": "TESTER White Men's Running Shoes",
+      "expected_category": "footwear.athletic.running_shoes",
+      "expected": {}
+    },
+    {
+      "id": "f-c3",
+      "title": "RELTO White Men's Running Shoes",
+      "expected_category": "footwear.athletic.running_shoes",
+      "expected": {}
+    },
+    {
+      "id": "s1",
+      "title": "Nimbus Daily Road Running Shoes - Max Cushioning",
+      "spec_table": {
+        "Upper Material": "Engineered Mesh",
+        "Heel Drop": "8 mm",
+        "Weight": "265 g",
+        "Support": "Neutral"
+      },
+      "variants": [
+        {
+          "options": {
+            "Size": "UK 9"
+          }
+        },
+        {
+          "options": {
+            "Size": "UK 10"
+          }
+        }
+      ],
+      "expected_category": "footwear.athletic.running_shoes",
+      "expected": {
+        "terrain": "road",
+        "cushioning": "max",
+        "upper_material": [
+          "mesh"
+        ],
+        "drop_mm": 8.0,
+        "weight_g": 265.0,
+        "support": "neutral",
+        "size_uk": [
+          9.0,
+          10.0
+        ]
+      }
+    },
+    {
+      "id": "s2",
+      "title": "Trail Runner GTX Waterproof Trail Running Shoes",
+      "expected_category": "footwear.athletic.running_shoes",
+      "expected": {
+        "terrain": "trail",
+        "water_resistant": true
+      }
+    },
+    {
+      "id": "s3",
+      "title": "Stability Running Shoe for Overpronation",
+      "spec_table": {
+        "Weight": "245 g",
+        "Outsole": "Rubber"
+      },
+      "expected_category": "footwear.athletic.running_shoes",
+      "expected": {
+        "support": "stability",
+        "weight_g": 245.0,
+        "sole_material": [
+          "rubber"
+        ]
+      }
+    },
+    {
+      "id": "s4",
+      "title": "Running Shorts with Zip Pocket",
+      "expected_category": null,
+      "expected": {}
+    }
+  ],
+  "filters": [
+    {
+      "query": 2,
+      "listing": "s2",
+      "expected": "match"
+    },
+    {
+      "query": 2,
+      "listing": "s1",
+      "expected": "excluded"
+    },
+    {
+      "query": 3,
+      "listing": "s3",
+      "expected": "match"
+    },
+    {
+      "query": 3,
+      "listing": "s1",
+      "expected": "excluded"
+    },
+    {
+      "query": 4,
+      "listing": "s1",
+      "expected": "match"
+    },
+    {
+      "query": 4,
+      "listing": "f-c1",
+      "expected": "partial"
+    }
+  ],
+  "matches": [
+    {
+      "a": {
+        "title": "TRASKO White Men's Running Shoes",
+        "brand": "Campus"
+      },
+      "b": {
+        "title": "RELTO White Men's Running Shoes",
+        "brand": "Campus"
+      },
+      "expected": "similar"
+    },
+    {
+      "a": {
+        "title": "Nimbus 26 Running Shoe",
+        "brand": "ASICS",
+        "gtin": "4550457000000"
+      },
+      "b": {
+        "title": "ASICS Gel-Nimbus 26 Men's Running Shoes",
+        "brand": "ASICS",
+        "gtin": "4550457000000"
+      },
+      "expected": "same_product"
+    }
+  ],
+  "reviews": [
+    {
+      "text": "Very comfortable for my daily 5k.",
+      "theme": "comfort",
+      "polarity": "positive"
+    },
+    {
+      "text": "Not comfortable for long runs, my feet hurt.",
+      "theme": "comfort",
+      "polarity": "negative"
+    },
+    {
+      "text": "The sole came off within three months.",
+      "theme": "sole_durability",
+      "polarity": "negative"
+    },
+    {
+      "text": "Runs small, order one size up.",
+      "theme": "fit",
+      "polarity": "negative"
+    },
+    {
+      "text": "Cushioning went flat after 300 km.",
+      "theme": "cushioning_wear",
+      "polarity": "negative"
+    }
+  ],
+  "filters_note": "expected = what a correct system should report from the listing text alone, budgets ignored: match (every hard requirement stated and met), excluded (a stated value contradicts one), partial (nothing contradicts, something is not stated)"
+}

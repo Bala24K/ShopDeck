@@ -11,15 +11,17 @@ import { ResultsGrid } from "./components/ResultsGrid";
 import { ProductDetailDrawer } from "./components/ProductDetailDrawer";
 import { SavedDrawer } from "./components/SavedDrawer";
 import { RAGDrawer } from "./components/RAGDrawer";
+import { AskPanel } from "./components/knowledge/AskPanel";
 import { OpsDashboard } from "./components/ops/OpsDashboard";
 import { CatalogueTable } from "./components/catalogue/CatalogueTable";
+import { ResearchView } from "./components/research/ResearchView";
 import { ToastProvider, useToast } from "./context/ToastContext";
 import { LiveProvider, useFallbackInterval } from "./context/LiveContext";
 import { api, ApiRequestError } from "./api/client";
 import type { Store, Product, SearchResultItem } from "./types";
 
 const MAX_STORES = 8;
-const VIEWS: View[] = ["deck", "operations", "catalogue"];
+const VIEWS: View[] = ["deck", "research", "operations", "catalogue"];
 
 function viewFromHash(): View {
   const v = window.location.hash.replace(/^#\/?/, "") as View;
@@ -203,6 +205,16 @@ function AppInner() {
 
             <section className="mt-2 pb-20" aria-label="Search">
               <SearchBar onSearch={setQuery} isSearching={isSearching} disabled={stores.length === 0} />
+              {query && !isSearching && results.length > 0 && (
+                <AskPanel
+                  title="Ask about these results"
+                  hint={`Answered from the ${Math.min(results.length, 200)} products found for “${query}”, using what your stores publish about them.`}
+                  placeholder="e.g. Which of these is cotton and in stock in size L?"
+                  suggestions={["Which is the cheapest in stock?", "What materials are these made of?"]}
+                  resetKey={query}
+                  ask={(q) => api.askProducts(q, results.slice(0, 200).map((r) => r.product.id))}
+                />
+              )}
               <ResultsGrid
                 results={results}
                 query={query}
@@ -216,6 +228,7 @@ function AppInner() {
         )}
         {view === "operations" && <OpsDashboard stores={stores} />}
         {view === "catalogue" && <CatalogueTable stores={stores} />}
+        {view === "research" && <ResearchView />}
       </main>
 
       <AnimatePresence>

@@ -83,12 +83,23 @@ class MockLLMProvider(BaseLLMProvider):
         answer_parts = []
         cited_indices = []
 
+        by_index = {item["source_index"]: item for item in evidence}
         for s_idx, content, score in matching_snippets[:3]:
-            sentences = [s.strip() for s in re.split(r"(?<=[.?!])\s+", content) if s.strip()]
+            item = by_index[s_idx]
+            product = item.get("source_kind", "upload") != "upload"
+            if product:
+                # Product chunks: first line is the contextual header
+                # ("<product> · <store> · <section>"); facts are one per line.
+                body = content.split("\n", 1)[1] if "\n" in content else content
+                sentences = [s.strip() for s in re.split(r"(?<=[.?!])\s+|\n+", body) if s.strip()]
+            else:
+                sentences = [s.strip() for s in re.split(r"(?<=[.?!])\s+", content) if s.strip()]
             relevant_sentences = [s for s in sentences if any(tok in s.lower() for tok in key_tokens)]
             if not relevant_sentences:
                 relevant_sentences = sentences[:2]
             snippet_summary = " ".join(relevant_sentences[:3])
+            if product:
+                snippet_summary = f"{item['document_title']}: {snippet_summary}"
             answer_parts.append(f"{snippet_summary} [Source {s_idx}]")
             cited_indices.append(s_idx)
 

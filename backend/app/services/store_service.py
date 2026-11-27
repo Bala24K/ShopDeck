@@ -399,6 +399,11 @@ def _write_catalogue(
             store.status = StoreStatus.DEGRADED if active_after else StoreStatus.FAILED
             store.status_detail = decision.reason
 
+        # Product knowledge documents for RAG are rebuilt from the committed
+        # catalogue by a durable job (outbox: exists only if this commits).
+        from app.knowledge.sync import queue_store_sync
+        queue_store_sync(session, store_id=store_id, user_id=store.user_id, run_id=run_id)
+
         refresh = session.get(StoreRefresh, run_id)
         refresh.finished_at = now
         refresh.result = decision.result

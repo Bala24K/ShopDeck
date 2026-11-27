@@ -96,6 +96,26 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     gemini_api_key: str = ""
 
+    # Discovery (query-driven retailer search; app/discovery)
+    # Optional LLM help for query interpretation: "none" or "openai". The
+    # deterministic parser always runs; suggestions need user confirmation.
+    discovery_query_assistant: str = "none"
+    discovery_search_deadline_seconds: float = 12.0   # whole fan-out, all retailers
+    discovery_retailer_timeout_seconds: float = 8.0    # one retailer's search
+    discovery_max_retailers: int = 8                    # retailers per search
+    discovery_max_pages: int = 2                        # pages per retailer per search
+    discovery_page_size: int = 20
+    discovery_max_results: int = 120                    # listings kept per search
+    discovery_cache_fresh_seconds: int = 900            # serve without refetching
+    discovery_cache_stale_seconds: int = 86_400         # serve labelled stale, revalidate in background
+    discovery_detail_fetch_limit: int = 12              # product pages fetched per search for specs
+    discovery_detail_concurrency: int = 4               # parallel product-page fetches per retailer
+    discovery_review_fetch_limit: int = 5               # review fetches queued per retailer page when the query asks about quality
+    discovery_revalidate_batch: int = 50               # listings re-checked per scheduler tick
+    discovery_revalidate_interval_seconds: int = 3600   # time between ticks
+    # Opt-in live connector tests (tests/test_discovery_live.py).
+    live_retailer_tests: bool = False
+
     # Deployment
     # "development" allows the built-in JWT secret; anything else requires a
     # real one (see app/security/startup.py).
@@ -104,13 +124,16 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080"
 
     # Security & Auth
-    # Roles a user may pick when self-registering. "admin" can never be
-    # self-assigned, whatever this says; admins are created with
-    # `python -m app.security.create_admin`.
-    self_registration_roles: str = "user,researcher"
+    # Self-registration always creates role "user". Other roles are granted
+    # from the command line: `python -m app.security.set_role` (any role) or
+    # `python -m app.security.create_admin` (admin).
     jwt_secret_key: str = "shopdeck-enterprise-rnd-secret-key-2026"
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 1440
+    # Development only: when False, requests without a token act as one
+    # shared local default user (a personal install with no login). Outside
+    # development (APP_ENV != "development") a token is ALWAYS required,
+    # whatever this says; see app/security/startup.auth_enforced.
     auth_required: bool = False
 
     # CORS

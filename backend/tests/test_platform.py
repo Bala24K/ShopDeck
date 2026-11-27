@@ -13,7 +13,7 @@ from sqlalchemy import text
 
 from app.config import Settings
 from app.database.session import SessionLocal
-from app.security.startup import InsecureConfigurationError, self_registration_roles, validate_security_settings
+from app.security.startup import InsecureConfigurationError, auth_enforced, validate_security_settings
 
 
 @pytest.fixture
@@ -34,7 +34,11 @@ def test_production_refuses_the_default_or_a_short_jwt_secret():
 
 
 def test_admin_is_never_self_assignable_even_if_configured():
-    assert "admin" not in self_registration_roles(Settings(self_registration_roles="user,admin,researcher"))
+    # The anonymous default-user fallback exists only in development with AUTH_REQUIRED off
+    assert auth_enforced(Settings(app_env="development", auth_required=False)) is False
+    assert auth_enforced(Settings(app_env="development", auth_required=True)) is True
+    assert auth_enforced(Settings(app_env="production", auth_required=False, jwt_secret_key="x" * 48)) is True
+    assert auth_enforced(Settings(app_env="staging")) is True
 
 
 def test_json_log_lines_carry_the_request_id():
@@ -77,6 +81,22 @@ def test_self_registration_cannot_create_an_admin(client):
     assert resp.status_code == 403
     ok = client.post("/auth/register", json={"email": f"y-{uuid.uuid4()}@shopdeck.local", "password": "longpassword"})
     assert ok.status_code == 200 and ok.json()["role"] == "user"
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("role", ["admin", "researcher", "ADMIN", "superuser", ""])
+def test_registration_always_creates_a_plain_user(client, role):
+    from app.models.user import User
+
+    email = f"r-{uuid.uuid4()}@shopdeck.local"
+    resp = client.post("/auth/register", json={"email": email, "password": "longpassword", "role": role})
+    assert resp.status_code == 403, resp.text
+    with SessionLocal() as s:
+        assert s.query(User).filter(User.email == email).count() == 0     # nothing created
+    ok = client.post("/auth/register", json={"email": email, "password": "longpassword", "role": "user"})
+    assert ok.status_code == 200 and ok.json()["role"] == "user"
+    from app.security.auth import decode_access_token
+    assert decode_access_token(ok.json()["access_token"])["role"] == "user"
 
 
 @pytest.mark.db

@@ -22,6 +22,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 
 API_PORT = int(os.environ.get("E2E_API_PORT", "8765"))
 STORE_PORT = int(os.environ.get("E2E_STORE_PORT", "8899"))
+DISCOVERY_STORE_PORT = int(os.environ.get("E2E_DISCOVERY_STORE_PORT", "8897"))
 FRONTEND_ORIGIN = os.environ.get("E2E_FRONTEND_ORIGIN", "http://127.0.0.1:5179")
 
 
@@ -47,6 +48,22 @@ def main() -> None:
 
     store = ThreadingHTTPServer(("127.0.0.1", STORE_PORT), MockStoreHandler)
     threading.Thread(target=store.serve_forever, daemon=True, name="mock-store").start()
+
+    # Discovery: a mock Shopify storefront registered as a live retailer, clearly
+    # named as a mock so its fixture products can't pass for retailer data.
+    from tests.mock_discovery_store import MockDiscoveryStoreHandler
+    discovery_store = ThreadingHTTPServer(("127.0.0.1", DISCOVERY_STORE_PORT), MockDiscoveryStoreHandler)
+    threading.Thread(target=discovery_store.serve_forever, daemon=True, name="mock-discovery-store").start()
+    from app.database.session import SessionLocal
+    from app.discovery.search import ensure_categories
+    from app.models.discovery import Retailer
+    with SessionLocal() as s:
+        ensure_categories(s)
+        s.add(Retailer(key="e2e-mock", name="E2E mock storefront", connector_type="shopify",
+                       base_url=f"http://127.0.0.1:{DISCOVERY_STORE_PORT}", region="IN", currency="INR", categories=[],
+                       status="live", policy={"search_mode": "predictive"},
+                       access_check={"allowed": True, "robots": "mock", "paths": {}}))
+        s.commit()
 
     from app.jobs.worker import Worker
 

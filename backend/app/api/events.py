@@ -58,7 +58,8 @@ def _resolve_user_id(access_token: str | None) -> UUID:
             if user is None:
                 raise HTTPException(status_code=401, detail="Invalid token")
             return user.id
-        if get_settings().auth_required:
+        from app.security.startup import auth_enforced
+        if auth_enforced(get_settings()):
             raise HTTPException(status_code=401, detail="Authentication token required")
         return get_or_create_default_user(s).id
 

@@ -2,6 +2,8 @@ import type {
   Store, Product, SearchResponse, SavedProductEntry, Alert,
   Job, JobPage, QueueStatus, RefreshRun, CataloguePage, CatalogueQuery,
 } from "../types";
+import type { AskScope, RAGResponse } from "../components/knowledge/types";
+import { getToken, handleUnauthorized } from "../auth/session";
 
 export const BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
 
@@ -13,15 +15,20 @@ export class ApiRequestError extends Error {
   }
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+export async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const headers = new Headers(options?.headers);
+  if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  const token = getToken();
+  if (token && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${token}`);
   let res: Response;
   try {
-    res = await fetch(`${BASE_URL}${path}`, {
-      headers: { "Content-Type": "application/json" },
-      ...options,
-    });
+    res = await fetch(`${BASE_URL}${path}`, { ...options, headers });
   } catch {
     throw new ApiRequestError("Can't reach the ShopDeck server. Is the backend running?", 0);
+  }
+
+  if (res.status === 401 && !path.startsWith("/auth/login") && !path.startsWith("/auth/register")) {
+    handleUnauthorized();   // expired or missing token: the auth gate shows the sign-in screen
   }
 
   if (!res.ok) {
@@ -39,13 +46,34 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-function qs(params: Record<string, string | number | boolean | undefined | null>): string {
+export function qs(params: Record<string, string | number | boolean | undefined | null>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== null && value !== "") search.set(key, String(value));
   }
   const s = search.toString();
   return s ? `?${s}` : "";
+}
+
+/** Adds the access token to an EventSource URL (EventSource can't send headers). */
+export function withAccessToken(url: string): string {
+  const token = getToken();
+  if (!token) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}access_token=${encodeURIComponent(token)}`;
+}
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  role: string;
+}
+
+export interface TokenResponse {
+  access_token: string;
+  token_type: string;
+  user_id: string;
+  email: string;
+  role: string;
 }
 
 export interface RefreshAccepted {
@@ -56,6 +84,14 @@ export interface RefreshAccepted {
 
 export const api = {
   health: () => request<{ status: string; database: boolean }>("/health"),
+
+  // Authentication
+  authConfig: () => request<{ auth_required: boolean }>("/auth/config"),
+  me: () => request<AuthUser>("/auth/me"),
+  login: (email: string, password: string) =>
+    request<TokenResponse>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
+  register: (email: string, password: string) =>
+    request<TokenResponse>("/auth/register", { method: "POST", body: JSON.stringify({ email, password }) }),
 
   listStores: () => request<Store[]>("/stores"),
   addStore: (url: string) => request<Store>("/stores", { method: "POST", body: JSON.stringify({ url }) }),
@@ -91,10 +127,14 @@ export const api = {
   queueStatus: () => request<QueueStatus>("/jobs/queue/status"),
 
   // Enterprise GenAI & Document RAG
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  askRAG: (question: string, topK = 5) => request<any>("/ask", {
+  askRAG: (question: string, topK = 5, scope: AskScope = "all") => request<RAGResponse>("/ask", {
     method: "POST",
-    body: JSON.stringify({ question, top_k: topK }),
+    body: JSON.stringify({ question, top_k: topK, scope }),
+  }),
+  // Grounded answers about deck products (documents generated from the catalogue)
+  askProducts: (question: string, productIds?: string[]) => request<RAGResponse>("/products/ask", {
+    method: "POST",
+    body: JSON.stringify({ question, product_ids: productIds?.length ? productIds : null }),
   }),
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ingestText: (title: string, content: string, filename = "document.txt", sync = true) => request<any>("/documents/ingest-text", {
@@ -106,4 +146,4 @@ export const api = {
 };
 
 export const eventStreamUrl = (lastEventId?: string | null) =>
-  `${BASE_URL}/events/stream${qs({ lastEventId: lastEventId ?? undefined })}`;
+  withAccessToken(`${BASE_URL}/events/stream${qs({ lastEventId: lastEventId ?? undefined })}`);

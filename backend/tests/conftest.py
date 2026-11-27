@@ -236,6 +236,16 @@ def migration_runner():
 
 
 @pytest.fixture(autouse=True)
+def _reset_host_budgets():
+    """Per-host rate-limit buckets and Retry-After cool-downs are process-wide;
+    one test's 429 must not cool a host down for the next test."""
+    yield
+    from app.parsers import http as http_mod
+    with http_mod._budgets_lock:
+        http_mod._budgets.clear()
+
+
+@pytest.fixture(autouse=True)
 def _database_isolation(request):
     if request.node.get_closest_marker("db") is None:
         yield
